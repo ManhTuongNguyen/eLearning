@@ -26,7 +26,7 @@ import {
   parseSentenceBlockReview,
   SENTENCE_REVIEW_SYSTEM_PROMPT,
 } from '../writing/reviewParsing';
-import type { SentenceBlock, WritingSentenceReview } from '../writing/types';
+import type { SentenceBlock, WritingSentenceReview, WritingTopicContext } from '../writing/types';
 import { OpenRouterResponseError } from './errors';
 import type { LLMClient } from './types';
 
@@ -34,11 +34,7 @@ import type { LLMClient } from './types';
 export const MAX_BLOCK_SPLIT_DEPTH = 2;
 
 /** Optional learner topic/situation attached to a writing entry. */
-export interface WritingReviewTopic {
-  title?: string;
-  description?: string;
-  extra_prompt?: string;
-}
+export type WritingReviewTopic = WritingTopicContext;
 
 /** Inputs shared by the single-block and all-blocks services. */
 export interface WritingReviewContext {

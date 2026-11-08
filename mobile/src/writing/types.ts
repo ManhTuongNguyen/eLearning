@@ -68,6 +68,13 @@ export interface SentenceBlock {
 /** Alias used by the pure chunking/parsing modules. */
 export type SentenceReview = WritingSentenceReview;
 
+/** Optional learner topic/situation attached to a writing entry or prompt. */
+export interface WritingTopicContext {
+  title?: string;
+  description?: string;
+  extra_prompt?: string;
+}
+
 /** The three kinds of a word-level diff segment. */
 export type DiffKind = 'same' | 'removed' | 'added';
 
