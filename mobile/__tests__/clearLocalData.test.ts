@@ -27,7 +27,17 @@ import { insertSession, listSessions } from '../src/db/sessionStore';
 import { getSetting, setSetting } from '../src/db/settingsStore';
 import { getSrsConfig, saveSrsConfig } from '../src/db/srsConfigStore';
 import { saveSummary } from '../src/db/summaryStore';
+import type { WritingOverallReview, WritingSentenceReview } from '../src/db/types';
 import { createWordTopic, insertWords, logWordReview } from '../src/db/wordRepository';
+import {
+  createWritingEntry,
+  createWritingTopic,
+  insertAiCall,
+  insertOverallReview,
+  upsertDailyPrompt,
+  upsertFeedbackJob,
+  upsertSentenceReview,
+} from '../src/db/writingRepository';
 import { loadServerlessApiKey, saveServerlessApiKey } from '../src/serverless/secureApiKey';
 import { DEFAULT_FSRS_CONFIG } from '../src/srs/config';
 import { openSqlJsDriver } from '../testing/sqlJsDriver';
@@ -63,6 +73,43 @@ const asyncStorage = mockAsyncStorage;
 const SERVERLESS_SERVICE = 'com.elearningmobile.serverless';
 const SECRET = 'sk-or-v1-test-secret-do-not-leak';
 const AUTH_TOKEN = 'auth-token-should-not-be-cleared';
+const THEME_MODE = 'dark';
+const APPLICATION_MODE = 'serverless';
+
+function writingSentenceReview(): WritingSentenceReview {
+  return {
+    index: 0,
+    corrected: 'I went home.',
+    rewrite: 'I headed home.',
+    issues: [],
+    vocabulary_upgrades: [],
+    naturalness: { level: 'natural', note: '' },
+    coherence: { note: '' },
+    register: 'neutral',
+    rewrite_reason: '',
+    major_change: false,
+  };
+}
+
+function writingOverallReview(): WritingOverallReview {
+  return {
+    estimated_level: 'B1',
+    level_confidence: 'medium',
+    level_rationale: '',
+    summary: 'A clear entry.',
+    strengths: [],
+    weaknesses: [],
+    recurring_errors: [],
+    grammar_notes: [],
+    vocabulary_notes: [],
+    coherence_notes: [],
+    next_steps: [],
+    encouragement: '',
+    level_plus_paragraph: '',
+    level_plus_explanation: '',
+    suggested_prompts: [],
+  };
+}
 
 describe('clearLocalData (TASK-094)', () => {
   beforeEach(async () => {
@@ -73,6 +120,8 @@ describe('clearLocalData (TASK-094)', () => {
 
     // Seed auth token in AsyncStorage (simulates server-mode auth)
     await asyncStorage.setItem('auth_token', AUTH_TOKEN);
+    await asyncStorage.setItem('app.themeMode', THEME_MODE);
+    await asyncStorage.setItem('app.applicationMode', APPLICATION_MODE);
   });
 
   it('deletes all sessions, messages and summaries', async () => {
@@ -348,8 +397,88 @@ describe('clearLocalData (TASK-094)', () => {
     await db.close();
   });
 
-  it('does not delete authentication tokens from AsyncStorage', async () => {
-    // Auth token already seeded in beforeEach
+  it('clears every writing table and resets every writing sequence', async () => {
+    const db = await openLocalDatabase(() => openSqlJsDriver());
+    const topic = await createWritingTopic(db, {
+      title: 'Daily life',
+      description: 'Everyday routines',
+    });
+    const entry = await createWritingEntry(db, {
+      topic_id: topic.id,
+      prompt_text: 'Describe your evening.',
+      prompt_source: 'topic',
+      content: 'I go home.',
+      word_count: 3,
+      status: 'reviewed',
+    });
+    await upsertDailyPrompt(db, {
+      day_key: '2026-11-08',
+      topic_id: topic.id,
+      prompt_text: 'Describe your morning.',
+    });
+    await upsertFeedbackJob(db, {
+      entry_id: entry.id,
+      status: 'done',
+      total_blocks: 1,
+      completed_blocks: 1,
+      overall_done: true,
+    });
+    await upsertSentenceReview(db, {
+      entry_id: entry.id,
+      sentence_index: 0,
+      original_text: 'I go home.',
+      review: writingSentenceReview(),
+    });
+    await insertOverallReview(db, {
+      entry_id: entry.id,
+      review: writingOverallReview(),
+      raw_text: '{}',
+      model: 'test-model',
+    });
+    await insertAiCall(db, {
+      entry_id: entry.id,
+      purpose: 'overall',
+      request_summary: 'overall review',
+      raw_response: '{}',
+      model: 'test-model',
+    });
+
+    const writingTables = [
+      'writing_ai_calls',
+      'writing_sentence_reviews',
+      'writing_overall_reviews',
+      'writing_feedback_jobs',
+      'writing_entries',
+      'writing_daily_prompts',
+      'writing_topics',
+    ];
+    for (const table of writingTables) {
+      const before = await db.execute(`SELECT COUNT(*) AS n FROM ${table}`);
+      expect(Number(before.rows[0]?.n)).toBe(1);
+    }
+
+    await clearServerlessLocalData(() => Promise.resolve(db));
+
+    for (const table of writingTables) {
+      const after = await db.execute(`SELECT COUNT(*) AS n FROM ${table}`);
+      expect(Number(after.rows[0]?.n)).toBe(0);
+    }
+    const sequences = await db.execute(
+      "SELECT name FROM sqlite_sequence WHERE name LIKE 'writing_%' ORDER BY name",
+    );
+    expect(sequences.rows).toEqual([]);
+
+    // New writing rows begin from one again after the clear.
+    const nextTopic = await createWritingTopic(db, { title: 'After clear' });
+    const nextEntry = await createWritingEntry(db, { prompt_text: 'Start again.' });
+    expect(nextTopic.id).toBe(1);
+    expect(nextEntry.id).toBe(1);
+
+    await db.close();
+  });
+
+  it('does not delete authentication tokens, theme or application mode', async () => {
+    // Preferences and auth state are already seeded in beforeEach.
     const tokenBefore = await asyncStorage.getItem('auth_token');
     expect(tokenBefore).toBe(AUTH_TOKEN);
 
@@ -357,6 +486,8 @@ describe('clearLocalData (TASK-094)', () => {
 
     const tokenAfter = await asyncStorage.getItem('auth_token');
     expect(tokenAfter).toBe(AUTH_TOKEN);
+    expect(await asyncStorage.getItem('app.themeMode')).toBe(THEME_MODE);
+    expect(await asyncStorage.getItem('app.applicationMode')).toBe(APPLICATION_MODE);
   });
 
   it('is transactional: partial failure leaves no orphaned state', async () => {

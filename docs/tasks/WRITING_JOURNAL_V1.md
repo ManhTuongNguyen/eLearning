@@ -1233,7 +1233,7 @@ Priority: `P2`
 
 ## TASK-WJ-022 — Clear local data
 
-Status: `[ ]`
+Status: `[x]`
 
 Priority: `P1`
 

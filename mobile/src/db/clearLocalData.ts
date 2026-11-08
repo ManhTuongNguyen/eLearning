@@ -1,6 +1,6 @@
 /**
  * Local data clearing for serverless mode (SPEC TASK-094,
- * TASK-AUDIT-013, TASK-SENT-014).
+ * TASK-AUDIT-013, TASK-SENT-014, TASK-WJ-022).
  *
  * Removes all serverless-mode data from on-device storage while preserving
  * the authentication tokens used by server mode. The operation is
@@ -23,6 +23,8 @@ import type { SqlDriver, SqlExecutor } from './driver';
  * - The FSRS collection config: weights, retention, steps, rollover hour
  *   (TASK-SENT-015)
  * - The cross-topic ("all topics") practice settings for both banks (v12)
+ * - All writing topics, entries, daily prompts, feedback jobs, sentence and
+ *   overall reviews, and raw AI-call audit rows (WRITING_JOURNAL_V1)
  * - Learning profile row
  * - Serverless settings (model selections)
  * - Secure provider API keys from the keychain, for every supported
@@ -62,13 +64,26 @@ export async function clearServerlessLocalData(
     // Cross-topic ("all topics") practice settings (migration v12).
     await tx.execute('DELETE FROM practice_all_settings');
 
+    // Writing journal (TASK-WJ-022): keep the explicit dependency order even
+    // though deleting an entry would cascade most review rows. Daily prompts
+    // and entries clear their nullable topic references before topics go.
+    await tx.execute('DELETE FROM writing_ai_calls');
+    await tx.execute('DELETE FROM writing_sentence_reviews');
+    await tx.execute('DELETE FROM writing_overall_reviews');
+    await tx.execute('DELETE FROM writing_feedback_jobs');
+    await tx.execute('DELETE FROM writing_entries');
+    await tx.execute('DELETE FROM writing_daily_prompts');
+    await tx.execute('DELETE FROM writing_topics');
+
     // Reset the auto-increment counters so new sessions start from 1.
     // SQLite keeps counters in sqlite_sequence; deleting from that table
     // resets AUTOINCREMENT for the named tables.
     await tx.execute(
       'DELETE FROM sqlite_sequence WHERE name IN ' +
         "('sessions', 'messages', 'summaries', 'sentence_topics', 'sentences', " +
-        "'sentence_review_log', 'word_topics', 'words', 'word_review_log')",
+        "'sentence_review_log', 'word_topics', 'words', 'word_review_log', " +
+        "'writing_ai_calls', 'writing_sentence_reviews', 'writing_overall_reviews', " +
+        "'writing_feedback_jobs', 'writing_entries', 'writing_daily_prompts', 'writing_topics')",
     );
   });
 
