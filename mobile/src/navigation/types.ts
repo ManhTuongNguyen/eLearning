@@ -104,6 +104,19 @@ export type MainStackParamList = {
   Guide: undefined;
   /** One guide entry rendered as a full screen; `guideId` selects the content. */
   GuideDetail: { guideId: GuideId };
+  /**
+   * Writing journal history (WRITING_JOURNAL_V1 TASK-WJ-012): the newest-first
+   * list of entries and the hub for starting a new one.
+   */
+  WritingJournal: undefined;
+  /** Learner writing topics list (TASK-WJ-013). */
+  WritingTopics: undefined;
+  /** Create a writing topic (TASK-WJ-013). */
+  WritingTopicNew: undefined;
+  /** Prompt + composer; omit `entryId` for a new entry (TASK-WJ-014). */
+  WritingCompose: { entryId?: number };
+  /** One entry's feedback detail (TASK-WJ-016). */
+  WritingEntry: { entryId: number };
 };
 
 export type LoginScreenProps = NativeStackScreenProps<AuthStackParamList, 'Login'>;
@@ -177,6 +190,25 @@ export type WordPracticeScreenProps = NativeStackScreenProps<MainStackParamList,
 export type GuideScreenProps = NativeStackScreenProps<MainStackParamList, 'Guide'>;
 
 export type GuideDetailScreenProps = NativeStackScreenProps<MainStackParamList, 'GuideDetail'>;
+
+export type WritingJournalScreenProps = NativeStackScreenProps<
+  MainStackParamList,
+  'WritingJournal'
+>;
+
+export type WritingTopicsScreenProps = NativeStackScreenProps<MainStackParamList, 'WritingTopics'>;
+
+export type WritingTopicNewScreenProps = NativeStackScreenProps<
+  MainStackParamList,
+  'WritingTopicNew'
+>;
+
+export type WritingComposeScreenProps = NativeStackScreenProps<
+  MainStackParamList,
+  'WritingCompose'
+>;
+
+export type WritingEntryScreenProps = NativeStackScreenProps<MainStackParamList, 'WritingEntry'>;
 
 export type HomeScreenProps = NativeStackScreenProps<MainStackParamList, 'Home'>;
 

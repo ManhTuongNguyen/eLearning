@@ -878,7 +878,7 @@ Priority: `P1`
 
 ## TASK-WJ-012 — Routes and journal history screen
 
-Status: `[ ]`
+Status: `[x]`
 
 Priority: `P1`
 
