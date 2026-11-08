@@ -1207,7 +1207,7 @@ rows.**
 
 ## TASK-WJ-021 — Guide entry
 
-Status: `[ ]`
+Status: `[x]`
 
 Priority: `P2`
 

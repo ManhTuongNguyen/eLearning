@@ -44,6 +44,11 @@ const ALL_ROUTES: (keyof MainStackParamList)[] = [
   'WordPractice',
   'Guide',
   'GuideDetail',
+  'WritingJournal',
+  'WritingTopics',
+  'WritingTopicNew',
+  'WritingCompose',
+  'WritingEntry',
 ];
 
 async function renderDetail(guideId: GuideId | string) {

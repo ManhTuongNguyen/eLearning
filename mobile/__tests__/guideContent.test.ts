@@ -82,4 +82,28 @@ describe('guide content', () => {
     const modeSpecific = Object.values(guideEntries).filter(entry => entry.mode);
     expect(modeSpecific.length).toBeGreaterThan(0);
   });
+
+  it('documents the writing journal request budget and deep link accurately', () => {
+    const entry = guideEntries.writingJournal;
+    expect(entry.mode).toBe('serverless');
+    expect(entry.tryIt).toEqual({ label: 'Open Writing journal', route: 'WritingJournal' });
+    expect(entry.aiUsage).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          action: 'Generate the daily or topic prompt',
+          requests: '1 request when generated',
+        }),
+        expect.objectContaining({
+          action: 'Save a draft or Finish',
+          requests: 'No AI requests',
+        }),
+        expect.objectContaining({
+          action: 'Review with AI',
+          requests: '1 request per sentence block + 1 overall request',
+        }),
+      ]),
+    );
+    expect(entry.intro).toMatch(/preserves your original wording/);
+    expect(entry.promptTips.join(' ')).toMatch(/optional extra prompt/);
+  });
 });

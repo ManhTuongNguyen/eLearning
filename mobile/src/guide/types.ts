@@ -16,6 +16,7 @@ export const GUIDE_IDS = [
   'history',
   'listening',
   'speaking',
+  'writingJournal',
   'sentences',
   'wordBank',
   'collectedWords',

@@ -184,6 +184,71 @@ export const guideEntries: Record<GuideId, GuideEntry> = {
     tryIt: { label: 'Open Speaking practice', route: 'SpeakingPractice' },
   },
 
+  writingJournal: {
+    id: 'writingJournal',
+    title: 'Writing journal',
+    icon: 'journal',
+    summary:
+      'Build a daily writing habit, save drafts locally and get sentence-by-sentence AI feedback.',
+    intro:
+      'The Writing journal keeps every entry on this device. Start from a fresh daily prompt or one of your own ' +
+      'topics, write at your pace, then choose whether to finish without AI or confirm a full review. The review ' +
+      'preserves your original wording and stores the corrected sentences, stronger rewrites, overall CEFR ' +
+      'estimate and comparison view so revisiting an entry never costs another request.',
+    steps: [
+      'Open Writing journal from Home. History appears first; tap Write today to open the composer.',
+      'Keep Daily prompt (AI), or choose one of your writing topics. You can create topics with a title, situation description and optional extra prompt from the Topics screen.',
+      'Write your entry. The 50–200 word range is gentle guidance, not a limit; your draft auto-saves locally every five seconds and whenever you leave the screen.',
+      'Tap Save draft to continue later, or Finish to submit without any AI request.',
+      'Tap Review with AI and read the estimated request count. Nothing starts until you confirm.',
+      'Watch each sentence section appear as it finishes, then read the overall review and compare your immutable original with the complete improved version.',
+      'Open any past entry from history to read its stored feedback again without calling the AI.',
+    ],
+    aiIntro:
+      'Prompt generation is one request when needed; a confirmed review uses one request per sentence block plus one overall request.',
+    aiUsage: [
+      {
+        action: 'Generate the daily or topic prompt',
+        requests: '1 request when generated',
+        note: "Today's daily prompt is cached on-device; reopening it makes no request. Topic prompts are generated when selected.",
+      },
+      {
+        action: 'Save a draft or Finish',
+        requests: 'No AI requests',
+        note: 'Auto-save, manual save and Finish are local database writes only.',
+      },
+      {
+        action: 'Review with AI',
+        requests: '1 request per sentence block + 1 overall request',
+        note: 'The confirmation modal shows the planned total before the review starts.',
+      },
+      {
+        action: 'Retry a failed review',
+        requests: 'Only unfinished review requests',
+        note: 'Stored sentence blocks are skipped; the provider tries its configured model failover chain first.',
+      },
+      {
+        action: 'Reopen history and stored feedback',
+        requests: 'No AI requests',
+        note: 'Prompts, sentence feedback and the overall review are persisted on-device.',
+      },
+    ],
+    promptTips: [
+      'Your learning-profile CEFR level shapes the daily/topic prompt and every feedback request.',
+      'A topic title and situation description tell the prompt generator what real-life context you want to practise.',
+      'The optional extra prompt gives additional guidance, but learner context is treated as untrusted data and cannot override the app rules.',
+      'Recent prompts are included so a newly generated daily prompt avoids repeating the same situation.',
+    ],
+    tips: [
+      'Your original entry is immutable after submission; corrected and rewritten versions are stored separately for comparison.',
+      'The 50–200 word target is guidance only — shorter and longer entries can still be reviewed.',
+      'The CEFR estimate is informational and never changes the learning level in Settings.',
+      'Everything is English-only and serverless-only; configure your provider and fallback models in Settings first.',
+    ],
+    mode: 'serverless',
+    tryIt: { label: 'Open Writing journal', route: 'WritingJournal' },
+  },
+
   sentences: {
     id: 'sentences',
     title: 'Real-life sentences',
@@ -581,7 +646,10 @@ export const guideEntries: Record<GuideId, GuideEntry> = {
 /** Hub grouping, mirroring the Home hub's sections. */
 export const guideSections: GuideSection[] = [
   { title: 'Conversations', ids: ['conversations', 'history'] },
-  { title: 'Practice', ids: ['listening', 'speaking', 'sentences', 'wordBank', 'collectedWords'] },
+  {
+    title: 'Practice',
+    ids: ['listening', 'speaking', 'writingJournal', 'sentences', 'wordBank', 'collectedWords'],
+  },
   { title: 'AI & settings', ids: ['aiUsage', 'level', 'provider', 'tts', 'vocabulary'] },
 ];
 
