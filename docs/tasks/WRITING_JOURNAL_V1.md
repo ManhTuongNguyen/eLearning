@@ -529,7 +529,7 @@ dependency-safe task.
 
 ## TASK-WJ-000 — Selectable text baseline
 
-Status: `[ ]`
+Status: `[x]`
 
 Priority: `P1`
 

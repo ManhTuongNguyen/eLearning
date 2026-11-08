@@ -55,6 +55,12 @@
     "rules": {
       "preset": "recommended",
       "correctness": {
+        "noReactNativeRawText": {
+          "level": "error",
+          "options": {
+            "skip": ["SelectableText"]
+          }
+        },
         "noUnusedImports": "error",
         "noUnusedVariables": "warn"
       },
