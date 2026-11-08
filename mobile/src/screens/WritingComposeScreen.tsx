@@ -47,6 +47,7 @@ import type { ThemeColors } from '../theme/colors';
 import { useTheme } from '../theme/ThemeContext';
 import { describeError } from '../utils/describeError';
 import { buildSentenceBlocks, planSegments, segmentSentences } from '../writing/chunking';
+import { localDayKey } from '../writing/dayKey';
 import { recordWritingAiCall } from '../writing/feedbackStore';
 import { requestWritingReview } from '../writing/reviewSession';
 import type { WritingTopicContext } from '../writing/types';
@@ -72,12 +73,7 @@ interface ComposerPrompt {
   promptDay: string | null;
 }
 
-/** Local calendar day key (`YYYY-MM-DD`), matching the daily-prompt cache. */
-export function localDayKey(date: Date): string {
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${date.getFullYear()}-${month}-${day}`;
-}
+export { localDayKey } from '../writing/dayKey';
 
 function topicContext(topic: WritingTopicRecord): WritingTopicContext {
   return {

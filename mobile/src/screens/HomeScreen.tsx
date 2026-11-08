@@ -14,7 +14,9 @@
  *
  * Real-life sentences (TASK-SENT-014) are on-device only: the row exists in
  * serverless mode and carries a due-today badge read from the local review
- * schedule. Server mode never shows the row or touches the local database.
+ * schedule. The Writing journal row follows the same gate and shows a subtle
+ * “Write today” status until a non-draft entry exists for the local day.
+ * Server mode never shows either row or touches the local database.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -24,10 +26,12 @@ import { SCREEN_TOP_SPACING, Screen, ScreenScrollView } from '../components/Scre
 import { getLocalDatabase } from '../db/database';
 import { countDueSentences } from '../db/sentenceRepository';
 import { countDueWords } from '../db/wordRepository';
+import { countWritingEntriesForDay } from '../db/writingRepository';
 import { useApplicationMode } from '../mode/ModeContext';
 import type { HomeScreenProps } from '../navigation/types';
 import type { ThemeColors } from '../theme/colors';
 import { useTheme } from '../theme/ThemeContext';
+import { localDayKey } from '../writing/dayKey';
 
 interface HomeRow {
   title: string;
@@ -39,6 +43,8 @@ interface HomeRow {
   modes?: ('server' | 'serverless')[];
   /** Trailing count pill; zero (or omitted) hides it. */
   badgeCount?: number;
+  /** Optional contextual status pill, e.g. “Write today”. */
+  trailingLabel?: string;
 }
 
 interface HomeSection {
@@ -127,6 +133,21 @@ function createStyles(c: ThemeColors) {
       fontWeight: '700',
       color: c.onPrimary,
     },
+    rowStatus: {
+      minHeight: 28,
+      borderRadius: 999,
+      paddingHorizontal: 9,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: c.accentSoft,
+      borderColor: c.primary,
+      borderWidth: 1,
+    },
+    rowStatusText: {
+      fontSize: 11,
+      fontWeight: '700',
+      color: c.primary,
+    },
     rowPressed: {
       backgroundColor: c.accentSoft,
       opacity: 0.9,
@@ -160,26 +181,31 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
   const [dueCount, setDueCount] = useState(0);
   // Word bank due badge (WORD_BANK_V1 TASK-WB-015): same advisory contract.
   const [wordDueCount, setWordDueCount] = useState(0);
+  const [writeToday, setWriteToday] = useState(false);
 
   const loadDueCount = useCallback(async () => {
     if (!serverlessReady) {
       setDueCount(0);
       setWordDueCount(0);
+      setWriteToday(false);
       return;
     }
     try {
       const db = await getLocalDatabase();
-      const [sentencesDue, wordsDue] = await Promise.all([
+      const [sentencesDue, wordsDue, writingToday] = await Promise.all([
         countDueSentences(db),
         countDueWords(db),
+        countWritingEntriesForDay(db, localDayKey(new Date())),
       ]);
       setDueCount(sentencesDue);
       setWordDueCount(wordsDue);
+      setWriteToday(writingToday === 0);
     } catch {
       // The badge is advisory: a local database failure must never take the
       // Home hub down with it.
       setDueCount(0);
       setWordDueCount(0);
+      setWriteToday(false);
     }
   }, [serverlessReady]);
 
@@ -244,6 +270,15 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
             testID: 'home-open-speaking-history',
           },
           {
+            title: 'Writing journal',
+            description: 'Build a daily writing habit and review your English with AI.',
+            icon: 'journal',
+            onPress: () => navigation.navigate('WritingJournal'),
+            testID: 'home-open-writing',
+            modes: ['serverless'],
+            trailingLabel: writeToday ? 'Write today' : undefined,
+          },
+          {
             title: 'Real-life sentences',
             description: 'Collect everyday English and drill it with spaced repetition.',
             icon: 'sentences',
@@ -283,7 +318,7 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
         ],
       },
     ],
-    [navigation, dueCount, wordDueCount],
+    [navigation, dueCount, wordDueCount, writeToday],
   );
 
   return (
@@ -315,7 +350,9 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
                     <Pressable
                       key={row.testID}
                       accessibilityRole="button"
-                      accessibilityLabel={`${row.title} — ${row.description}`}
+                      accessibilityLabel={`${row.title} — ${row.description}${
+                        row.trailingLabel ? ` — ${row.trailingLabel}` : ''
+                      }`}
                       hitSlop={6}
                       onPress={row.onPress}
                       style={({ pressed }) => [
@@ -337,6 +374,15 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
                           style={styles.rowBadge}
                           testID={`${row.testID}-badge`}>
                           <Text style={styles.rowBadgeText}>{row.badgeCount}</Text>
+                        </View>
+                      ) : null}
+                      {row.trailingLabel ? (
+                        <View
+                          accessibilityLabel={row.trailingLabel}
+                          accessibilityLiveRegion="polite"
+                          style={styles.rowStatus}
+                          testID={`${row.testID}-indicator`}>
+                          <Text style={styles.rowStatusText}>{row.trailingLabel}</Text>
                         </View>
                       ) : null}
                     </Pressable>

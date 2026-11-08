@@ -50,6 +50,12 @@ const ROWS = [
     title: 'Speaking history',
   },
   {
+    icon: 'journal',
+    testID: 'home-open-writing',
+    route: 'WritingJournal',
+    title: 'Writing journal',
+  },
+  {
     icon: 'sentences',
     testID: 'home-open-sentences',
     route: 'SentenceTopics',

@@ -1175,7 +1175,7 @@ before designing the view, and use `ScreenTitleBar` on the hosting screen.**
 
 ## TASK-WJ-020 — Home entry row and serverless gating
 
-Status: `[ ]`
+Status: `[x]`
 
 Priority: `P1`
 
