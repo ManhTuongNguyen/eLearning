@@ -67,3 +67,12 @@ export interface SentenceBlock {
 
 /** Alias used by the pure chunking/parsing modules. */
 export type SentenceReview = WritingSentenceReview;
+
+/** The three kinds of a word-level diff segment. */
+export type DiffKind = 'same' | 'removed' | 'added';
+
+/** One run of equal, removed or added words in a word-level diff. */
+export interface DiffSegment {
+  kind: DiffKind;
+  text: string;
+}

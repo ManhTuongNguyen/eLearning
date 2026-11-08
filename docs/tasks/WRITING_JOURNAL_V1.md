@@ -678,7 +678,7 @@ Priority: `P1`
 
 ## TASK-WJ-005 — Word-level comparison diff
 
-Status: `[ ]`
+Status: `[x]`
 
 Priority: `P1`
 
