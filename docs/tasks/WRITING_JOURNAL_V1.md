@@ -810,7 +810,7 @@ Priority: `P1`
 
 ## TASK-WJ-010 — Feedback persistence and merge
 
-Status: `[ ]`
+Status: `[x]`
 
 Priority: `P1`
 
