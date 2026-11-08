@@ -838,7 +838,7 @@ Priority: `P1`
 
 ## TASK-WJ-011 — Feedback job runner with progress and resume
 
-Status: `[ ]`
+Status: `[x]`
 
 Priority: `P1`
 

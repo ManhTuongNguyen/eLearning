@@ -276,6 +276,35 @@ async function runBlock(
 }
 
 /**
+ * Review one already-planned block, applying the adaptive split-and-retry to
+ * its own range. The returned run carries every successful request (including
+ * sub-splits) so a caller can persist each raw response. Provider/transport
+ * failures propagate unchanged; only response-contract violations split.
+ */
+export async function reviewPlannedBlock(
+  client: LLMClient,
+  input: WritingReviewContext & { block: SentenceBlock },
+): Promise<SentenceBlockRun> {
+  const sentences = segmentSentences(input.content);
+  const state: BlockRunState = {
+    client,
+    content: input.content,
+    level: input.level,
+    topic: input.topic ?? null,
+    sentenceCount: sentences.length,
+    calls: [],
+  };
+  const reviews = await runBlock(state, input.block, 0);
+  return {
+    blockIndex: input.block.blockIndex,
+    ownStartIndex: input.block.ownStartIndex,
+    ownEndIndex: input.block.ownEndIndex,
+    reviews,
+    calls: state.calls,
+  };
+}
+
+/**
  * Review every planned block in order, splitting a block's own range in half
  * when a reply violates the contract, then merge to one review per sentence.
  *
@@ -293,27 +322,15 @@ export async function reviewAllSentenceBlocks(
   const sentences = segmentSentences(input.content);
   const blocks = buildSentenceBlocks(planSegments(sentences.length));
   const topic = input.topic ?? null;
-  const state: BlockRunState = {
-    client,
-    content: input.content,
-    level: input.level,
-    topic,
-    sentenceCount: sentences.length,
-    calls: [],
-  };
 
   const runs: SentenceBlockRun[] = [];
   for (const block of blocks) {
-    const calls: SentenceReviewCall[] = [];
-    const blockState: BlockRunState = { ...state, calls };
-    const reviews = await runBlock(blockState, block, 0);
-    const run: SentenceBlockRun = {
-      blockIndex: block.blockIndex,
-      ownStartIndex: block.ownStartIndex,
-      ownEndIndex: block.ownEndIndex,
-      reviews,
-      calls,
-    };
+    const run = await reviewPlannedBlock(client, {
+      content: input.content,
+      block,
+      level: input.level,
+      topic,
+    });
     runs.push(run);
     await input.onBlock?.(run);
   }
