@@ -295,9 +295,7 @@ describe('WritingEntryScreen — review confirmation', () => {
     expect(view.getByTestId('writing-entry-overall-summary')).toHaveTextContent(
       'Clear and easy to follow.',
     );
-    expect(view.getByTestId('writing-entry-overall-level')).toHaveTextContent(
-      'Estimated level: B1',
-    );
+    expect(view.getByTestId('writing-entry-overall-level')).toHaveTextContent('B1');
     expect(view.queryByTestId('writing-entry-review')).toBeNull();
   });
 

@@ -23,12 +23,13 @@ import {
 } from '../components/ScreenLayout';
 import { ScreenTitleBar } from '../components/ScreenTitleBar';
 import { SelectableText } from '../components/SelectableText';
+import { WritingOverallReview } from '../components/WritingOverallReview';
 import { WritingSentenceReviewCard } from '../components/WritingSentenceReviewCard';
 import { getLocalDatabase } from '../db/database';
 import type {
   WritingEntryRecord,
   WritingEntryStatus,
-  WritingOverallReview,
+  WritingOverallReview as WritingOverallReviewData,
   WritingSentenceReview,
 } from '../db/types';
 import { useApplicationMode } from '../mode/ModeContext';
@@ -245,7 +246,7 @@ export function WritingEntryScreen({ navigation, route }: WritingEntryScreenProp
 
   const [entry, setEntry] = useState<WritingEntryRecord | null>(null);
   const [reviews, setReviews] = useState<WritingSentenceReview[]>([]);
-  const [overall, setOverall] = useState<WritingOverallReview | null>(null);
+  const [overall, setOverall] = useState<WritingOverallReviewData | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -619,15 +620,7 @@ export function WritingEntryScreen({ navigation, route }: WritingEntryScreenProp
         ) : null}
 
         {overall !== null ? (
-          <View style={styles.card} testID="writing-entry-overall">
-            <SelectableText style={styles.label}>Overall review</SelectableText>
-            <SelectableText style={styles.bodyText} testID="writing-entry-overall-summary">
-              {overall.summary}
-            </SelectableText>
-            <SelectableText style={styles.metaText} testID="writing-entry-overall-level">
-              {`Estimated level: ${overall.estimated_level}`}
-            </SelectableText>
-          </View>
+          <WritingOverallReview review={overall} testID="writing-entry-overall" />
         ) : null}
       </ScreenScrollView>
 
