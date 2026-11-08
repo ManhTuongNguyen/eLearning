@@ -728,7 +728,7 @@ Priority: `P1`
 
 ## TASK-WJ-007 — Sentence-block review service
 
-Status: `[ ]`
+Status: `[x]`
 
 Priority: `P1`
 
