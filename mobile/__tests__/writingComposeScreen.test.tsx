@@ -27,6 +27,10 @@ import {
   WritingComposeScreen,
 } from '../src/screens/WritingComposeScreen';
 import { ThemeProvider } from '../src/theme/ThemeContext';
+import {
+  consumeWritingReviewRequest,
+  resetWritingReviewSession,
+} from '../src/writing/reviewSession';
 import { openSqlJsDriver } from '../testing/sqlJsDriver';
 
 let db: SqlDriver;
@@ -144,6 +148,7 @@ beforeEach(async () => {
   navigate.mockReset();
   goBack.mockReset();
   listeners = {};
+  resetWritingReviewSession();
   db = await openSqlJsDriver();
   database.__setDriver(db);
   await migrateDatabase(db);
@@ -463,7 +468,7 @@ describe('WritingComposeScreen — finish and review hand-off', () => {
     expect(registry.createProviderClient).not.toHaveBeenCalled();
   });
 
-  test('Review with AI opens the entry with the saved draft', async () => {
+  test('Review with AI asks for confirmation, then marks submitted and hands off', async () => {
     const view = await renderComposer();
     await waitFor(() => {
       expect(view.getByTestId('writing-content')).toBeTruthy();
@@ -472,12 +477,48 @@ describe('WritingComposeScreen — finish and review hand-off', () => {
     await fireEvent.changeText(view.getByTestId('writing-content'), words(55));
     await fireEvent.press(view.getByTestId('writing-review-ai'));
 
+    expect(view.getByTestId('writing-review-confirm-modal')).toBeTruthy();
+    expect(view.getByTestId('writing-review-confirm-message')).toHaveTextContent(
+      /About 2 AI requests/,
+    );
+    expect(navigate).not.toHaveBeenCalled();
+    expect(await listWritingEntries(db)).toEqual([]);
+
+    // Cancelling starts nothing and saves nothing.
+    await fireEvent.press(view.getByTestId('writing-review-confirm-cancel'));
+    await waitFor(() => {
+      expect(view.queryByTestId('writing-review-confirm-modal')).toBeFalsy();
+    });
+    expect(navigate).not.toHaveBeenCalled();
+    expect(await listWritingEntries(db)).toEqual([]);
+
+    // Confirming saves the draft, marks it submitted and navigates.
+    await fireEvent.press(view.getByTestId('writing-review-ai'));
+    await fireEvent.press(view.getByTestId('writing-review-confirm-confirm'));
+
     await waitFor(() => {
       expect(navigate).toHaveBeenCalledWith('WritingEntry', { entryId: expect.any(Number) });
     });
     const [[, params]] = navigate.mock.calls;
     const entry = await getWritingEntryById(db, params.entryId);
-    expect(entry).toMatchObject({ status: 'draft', word_count: 55 });
+    expect(entry).toMatchObject({ status: 'submitted', word_count: 55 });
+    expect(consumeWritingReviewRequest(params.entryId)).toBe(true);
+  });
+
+  test('the confirmation estimate is one request per sentence block plus overall', async () => {
+    const view = await renderComposer();
+    await waitFor(() => {
+      expect(view.getByTestId('writing-content')).toBeTruthy();
+    });
+
+    // Ten sentences plan two blocks (5 + 5), plus the single overall request.
+    const sentences = Array.from({ length: 10 }, (_, index) => `Sentence number ${index}.`);
+    await fireEvent.changeText(view.getByTestId('writing-content'), sentences.join(' '));
+    await fireEvent.press(view.getByTestId('writing-review-ai'));
+
+    expect(view.getByTestId('writing-review-confirm-message')).toHaveTextContent(
+      /About 3 AI requests/,
+    );
   });
 
   test('shows the request-cost explanation before review', async () => {

@@ -1,19 +1,443 @@
 /**
- * One writing entry's feedback detail (WRITING_JOURNAL_V1 TASK-WJ-016).
+ * One writing entry's feedback detail (WRITING_JOURNAL_V1 TASK-WJ-015/016).
  *
- * Route placeholder introduced with TASK-WJ-012 so every writing route is
- * registered and type-safe. TASK-WJ-016 replaces this body with the review UI.
+ * The screen shows the entry's fixed prompt and text, then starts the feedback
+ * run only after the learner confirms the estimated request count. A confirmed
+ * run that is still `reviewing` or previously `failed` resumes on mount without
+ * asking again; a `submitted` entry (never confirmed) shows the Review with AI
+ * action and its confirmation modal. Progress, sentence reviews and the overall
+ * review appear from the runner's events as they arrive.
+ *
+ * Serverless-only: the run uses the learner's configured provider key. No key
+ * is ever rendered, logged or persisted by this screen.
  */
-import { StyleSheet, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
-import { SCREEN_GUTTER, Screen } from '../components/ScreenLayout';
+import { ConfirmModal } from '../components/ConfirmModal';
+import {
+  SCREEN_GUTTER,
+  SCREEN_TOP_SPACING,
+  Screen,
+  ScreenScrollView,
+} from '../components/ScreenLayout';
 import { ScreenTitleBar } from '../components/ScreenTitleBar';
 import { SelectableText } from '../components/SelectableText';
+import { getLocalDatabase } from '../db/database';
+import type {
+  WritingEntryRecord,
+  WritingEntryStatus,
+  WritingOverallReview,
+  WritingSentenceReview,
+} from '../db/types';
+import { useApplicationMode } from '../mode/ModeContext';
 import type { WritingEntryScreenProps } from '../navigation/types';
+import { createProviderClient } from '../serverless/providerRegistry';
+import { loadServerlessConfig } from '../serverless/settings';
+import type { ThemeColors } from '../theme/colors';
 import { useTheme } from '../theme/ThemeContext';
+import { describeError } from '../utils/describeError';
+import { buildSentenceBlocks, planSegments, segmentSentences } from '../writing/chunking';
+import { runWritingFeedback, type WritingFeedbackHandle } from '../writing/feedbackRunner';
+import { loadWritingReviewSnapshot } from '../writing/feedbackStore';
+import {
+  beginWritingReview,
+  consumeWritingReviewRequest,
+  endWritingReview,
+  isWritingReviewActive,
+} from '../writing/reviewSession';
 
-export function WritingEntryScreen({ navigation }: WritingEntryScreenProps) {
+const MODE_NOTICE_TEXT =
+  'Writing entries are saved on this device only. Switch to server mode to use ' +
+  'your server account — your local entries are never sent there.';
+const PROVIDER_MISSING_TEXT = 'Set up your AI provider in Settings before starting the review.';
+
+const STATUS_LABELS: Record<WritingEntryStatus, string> = {
+  draft: 'Draft',
+  submitted: 'Ready to review',
+  reviewing: 'Reviewing',
+  reviewed: 'Reviewed',
+  failed: 'Review failed',
+};
+
+/** Merge an incoming block into the accumulated per-sentence reviews. */
+function mergeReviews(
+  current: readonly WritingSentenceReview[],
+  incoming: readonly WritingSentenceReview[],
+): WritingSentenceReview[] {
+  const byIndex = new Map<number, WritingSentenceReview>();
+  for (const review of current) {
+    byIndex.set(review.index, review);
+  }
+  for (const review of incoming) {
+    byIndex.set(review.index, review);
+  }
+  return [...byIndex.values()].sort((left, right) => left.index - right.index);
+}
+
+export function createWritingEntryStyles(c: ThemeColors) {
+  return StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: c.background,
+      paddingTop: SCREEN_TOP_SPACING,
+    },
+    scrollContent: {
+      gap: 14,
+      paddingTop: 10,
+      paddingBottom: 36,
+    },
+    card: {
+      backgroundColor: c.surface,
+      borderColor: c.border,
+      borderWidth: 1,
+      borderRadius: 14,
+      padding: 14,
+      gap: 6,
+    },
+    label: {
+      fontSize: 12,
+      fontWeight: '700',
+      color: c.textMuted,
+      textTransform: 'uppercase',
+      letterSpacing: 0.4,
+    },
+    promptText: {
+      fontSize: 17,
+      lineHeight: 24,
+      fontWeight: '600',
+      color: c.textPrimary,
+    },
+    bodyText: {
+      fontSize: 16,
+      lineHeight: 24,
+      color: c.textPrimary,
+    },
+    metaRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 10,
+    },
+    statusChip: {
+      borderWidth: 1,
+      borderRadius: 999,
+      paddingHorizontal: 9,
+      paddingVertical: 3,
+    },
+    statusText: {
+      fontSize: 12,
+      fontWeight: '700',
+    },
+    metaText: {
+      fontSize: 12,
+      color: c.textMuted,
+    },
+    progressTrack: {
+      height: 6,
+      borderRadius: 999,
+      backgroundColor: c.accentSoft,
+      overflow: 'hidden',
+    },
+    progressFill: {
+      height: 6,
+      borderRadius: 999,
+      backgroundColor: c.primary,
+    },
+    guidance: {
+      fontSize: 13,
+      lineHeight: 18,
+      color: c.textMuted,
+    },
+    errorText: {
+      color: c.errorText,
+      fontSize: 13,
+      lineHeight: 19,
+    },
+    actionButton: {
+      minHeight: 48,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderRadius: 12,
+      paddingHorizontal: 16,
+    },
+    primaryButton: {
+      backgroundColor: c.primary,
+    },
+    secondaryButton: {
+      borderWidth: 1,
+      borderColor: c.borderStrong,
+      backgroundColor: c.surface,
+    },
+    buttonDisabled: {
+      opacity: 0.45,
+    },
+    primaryButtonText: {
+      fontSize: 15,
+      fontWeight: '700',
+      color: c.onPrimary,
+    },
+    secondaryButtonText: {
+      fontSize: 15,
+      fontWeight: '600',
+      color: c.textPrimary,
+    },
+    centered: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 10,
+      paddingHorizontal: SCREEN_GUTTER,
+    },
+    stateText: {
+      fontSize: 14,
+      color: c.textSecondary,
+      textAlign: 'center',
+      paddingHorizontal: 24,
+    },
+    retryButton: {
+      minHeight: 44,
+      justifyContent: 'center',
+      paddingHorizontal: 12,
+    },
+    actionText: {
+      color: c.primary,
+      fontSize: 14,
+      fontWeight: '600',
+      textAlign: 'center',
+    },
+    pressedFade: {
+      opacity: 0.88,
+    },
+  });
+}
+
+export function WritingEntryScreen({ navigation, route }: WritingEntryScreenProps) {
+  const { entryId } = route.params;
+  const { status: modeStatus, mode } = useApplicationMode();
   const { colors } = useTheme();
+  const styles = useMemo(() => createWritingEntryStyles(colors), [colors]);
+
+  const [entry, setEntry] = useState<WritingEntryRecord | null>(null);
+  const [reviews, setReviews] = useState<WritingSentenceReview[]>([]);
+  const [overall, setOverall] = useState<WritingOverallReview | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [running, setRunning] = useState(false);
+  const [progress, setProgress] = useState<{ completed: number; total: number } | null>(null);
+  const [runError, setRunError] = useState<string | null>(null);
+  const [providerMissing, setProviderMissing] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [starting, setStarting] = useState(false);
+
+  const handleRef = useRef<WritingFeedbackHandle | null>(null);
+  const autoStartedRef = useRef(false);
+  const mountedRef = useRef(true);
+
+  const serverMode = modeStatus === 'ready' && mode === 'server';
+  const serverlessMode = modeStatus === 'ready' && mode === 'serverless';
+
+  const requestCount =
+    entry === null
+      ? 1
+      : buildSentenceBlocks(planSegments(segmentSentences(entry.content).length)).length + 1;
+
+  const loadEntry = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const db = await getLocalDatabase();
+      const snapshot = await loadWritingReviewSnapshot(db, entryId);
+      if (!snapshot) {
+        setLoadError('This entry no longer exists.');
+        return;
+      }
+      setEntry(snapshot.entry);
+      setReviews(snapshot.sentenceReviews.map(record => record.review_json));
+      setOverall(snapshot.overallReview?.review_json ?? null);
+      setRunError(snapshot.entry.status === 'failed' ? snapshot.entry.error_message : null);
+    } catch (err) {
+      setLoadError(describeError(err));
+    } finally {
+      setLoading(false);
+    }
+  }, [entryId]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reloadKey is an intentional reload trigger
+  useEffect(() => {
+    if (!serverlessMode) {
+      return;
+    }
+    void loadEntry();
+  }, [loadEntry, reloadKey, serverlessMode]);
+
+  /** Start the runner exactly once per entry; failures arrive as events. */
+  const startReviewRun = useCallback(async () => {
+    if (starting || running || isWritingReviewActive(entryId)) {
+      return;
+    }
+    setStarting(true);
+    setRunError(null);
+    setProviderMissing(false);
+    try {
+      const config = await loadServerlessConfig();
+      if (!config) {
+        setProviderMissing(true);
+        setRunError(PROVIDER_MISSING_TEXT);
+        return;
+      }
+      if (!beginWritingReview(entryId)) {
+        return;
+      }
+      setConfirmOpen(false);
+      setRunning(true);
+      setProgress(current => current ?? { completed: 0, total: requestCount });
+
+      const db = await getLocalDatabase();
+      const client = createProviderClient(config);
+      const handle = runWritingFeedback(
+        { entryId },
+        { db, complete: request => client.complete(request) },
+        event => {
+          if (!mountedRef.current) {
+            return;
+          }
+          switch (event.type) {
+            case 'progress':
+              setProgress({ completed: event.completed, total: event.total });
+              break;
+            case 'block':
+              setReviews(current => mergeReviews(current, event.reviews));
+              break;
+            case 'overall':
+              setOverall(event.review);
+              break;
+            case 'done':
+              setRunError(null);
+              setEntry(current =>
+                current ? { ...current, status: 'reviewed', error_message: null } : current,
+              );
+              break;
+            case 'failed':
+              setRunError(event.message);
+              setProviderMissing(false);
+              setEntry(current =>
+                current ? { ...current, status: 'failed', error_message: event.message } : current,
+              );
+              break;
+          }
+        },
+      );
+      handleRef.current = handle;
+      const result = await handle.done;
+      if (mountedRef.current && result.status === 'failed') {
+        setRunError(result.message ?? 'The review could not be completed.');
+      }
+    } catch (err) {
+      if (mountedRef.current) {
+        setRunError(describeError(err));
+      }
+    } finally {
+      endWritingReview(entryId);
+      if (mountedRef.current) {
+        setRunning(false);
+        setStarting(false);
+      }
+    }
+  }, [entryId, requestCount, running, starting]);
+
+  // Resume / start-on-confirmation rule once the entry is loaded. A confirmed
+  // entry is `reviewing` (or `failed` after a failed run); a never-confirmed
+  // one stays `submitted` and waits for the learner.
+  useEffect(() => {
+    if (!serverlessMode || loading || entry === null || autoStartedRef.current) {
+      return;
+    }
+    const requested = consumeWritingReviewRequest(entry.id);
+    if (requested || entry.status === 'reviewing' || entry.status === 'failed') {
+      autoStartedRef.current = true;
+      void startReviewRun();
+    }
+  }, [entry, loading, serverlessMode, startReviewRun]);
+
+  // Abort the in-flight run when leaving; persisted blocks make the job
+  // resumable when the learner comes back.
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      handleRef.current?.abort();
+      endWritingReview(entryId);
+    };
+  }, [entryId]);
+
+  const handleRetry = useCallback(() => {
+    autoStartedRef.current = true;
+    void startReviewRun();
+  }, [startReviewRun]);
+
+  if (serverMode) {
+    return (
+      <Screen style={styles.container} testID="writing-entry-screen">
+        <ScreenTitleBar
+          title="Writing entry"
+          onBack={() => navigation.goBack()}
+          backTestID="writing-entry-back"
+        />
+        <View style={styles.centered} testID="writing-entry-mode-notice">
+          <SelectableText style={styles.stateText}>{MODE_NOTICE_TEXT}</SelectableText>
+        </View>
+      </Screen>
+    );
+  }
+
+  if (modeStatus !== 'ready' || loading) {
+    return (
+      <Screen style={styles.container} testID="writing-entry-screen">
+        <ScreenTitleBar
+          title="Writing entry"
+          onBack={() => navigation.goBack()}
+          backTestID="writing-entry-back"
+        />
+        <View style={styles.centered} testID="writing-entry-loading">
+          <ActivityIndicator size="large" color={colors.primary} />
+        </View>
+      </Screen>
+    );
+  }
+
+  if (loadError !== null || entry === null) {
+    return (
+      <Screen style={styles.container} testID="writing-entry-screen">
+        <ScreenTitleBar
+          title="Writing entry"
+          onBack={() => navigation.goBack()}
+          backTestID="writing-entry-back"
+        />
+        <View style={styles.centered} testID="writing-entry-error">
+          <SelectableText role="alert" style={styles.errorText}>
+            {loadError ?? 'This entry no longer exists.'}
+          </SelectableText>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Try again"
+            testID="writing-entry-reload"
+            onPress={() => setReloadKey(key => key + 1)}
+            style={({ pressed }) => [styles.retryButton, pressed && styles.pressedFade]}>
+            <SelectableText style={styles.actionText}>Try again</SelectableText>
+          </Pressable>
+        </View>
+      </Screen>
+    );
+  }
+
+  const total = progress?.total ?? requestCount;
+  const completed = progress?.completed ?? 0;
+  const showProgress = running || entry.status === 'reviewing';
+  const canReview = entry.status === 'submitted' && !running && !starting;
+  const canRetry = entry.status === 'failed' && !running && !starting;
+
   return (
     <Screen style={styles.container} testID="writing-entry-screen">
       <ScreenTitleBar
@@ -21,22 +445,159 @@ export function WritingEntryScreen({ navigation }: WritingEntryScreenProps) {
         onBack={() => navigation.goBack()}
         backTestID="writing-entry-back"
       />
-      <View style={styles.body}>
-        <SelectableText style={[styles.text, { color: colors.textSecondary }]}>
-          The entry review is being prepared.
-        </SelectableText>
-      </View>
+
+      <ScreenScrollView contentContainerStyle={styles.scrollContent}>
+        <View style={styles.card}>
+          <SelectableText style={styles.label}>Prompt</SelectableText>
+          <SelectableText style={styles.promptText} testID="writing-entry-prompt">
+            {entry.prompt_text || 'No prompt'}
+          </SelectableText>
+        </View>
+
+        <View style={styles.metaRow}>
+          <View style={[styles.statusChip, { borderColor: colors.primary }]}>
+            <SelectableText
+              style={[styles.statusText, { color: colors.primary }]}
+              testID="writing-entry-status">
+              {STATUS_LABELS[entry.status]}
+            </SelectableText>
+          </View>
+          <SelectableText style={styles.metaText} testID="writing-entry-word-count">
+            {`${entry.word_count} ${entry.word_count === 1 ? 'word' : 'words'}`}
+          </SelectableText>
+        </View>
+
+        <View style={styles.card}>
+          <SelectableText style={styles.label}>Your writing</SelectableText>
+          <SelectableText style={styles.bodyText} testID="writing-entry-content">
+            {entry.content}
+          </SelectableText>
+        </View>
+
+        {showProgress ? (
+          <View style={styles.card} testID="writing-entry-progress">
+            <SelectableText style={styles.guidance}>
+              {`Reviewing ${Math.min(completed, total)} of ${total} sections`}
+            </SelectableText>
+            <View style={styles.progressTrack}>
+              <View
+                style={[
+                  styles.progressFill,
+                  { width: `${total === 0 ? 0 : Math.round((completed / total) * 100)}%` },
+                ]}
+              />
+            </View>
+          </View>
+        ) : null}
+
+        {runError !== null ? (
+          <View style={styles.card} testID="writing-entry-run-error">
+            <SelectableText role="alert" style={styles.errorText}>
+              {runError}
+            </SelectableText>
+            {providerMissing ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Open AI provider settings"
+                testID="writing-entry-open-settings"
+                onPress={() => navigation.navigate('AIProviderSettings')}
+                style={({ pressed }) => [styles.retryButton, pressed && styles.pressedFade]}>
+                <SelectableText style={styles.actionText}>Open AI settings</SelectableText>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
+
+        {canReview ? (
+          <>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Review with AI"
+              accessibilityState={{ disabled: starting }}
+              testID="writing-entry-review"
+              onPress={() => setConfirmOpen(true)}
+              disabled={starting}
+              style={({ pressed }) => [
+                styles.actionButton,
+                styles.primaryButton,
+                starting && styles.buttonDisabled,
+                pressed && styles.pressedFade,
+              ]}>
+              <SelectableText style={styles.primaryButtonText}>Review with AI</SelectableText>
+            </Pressable>
+            <SelectableText style={styles.guidance} testID="writing-entry-review-cost">
+              {`About ${requestCount} AI request${
+                requestCount === 1 ? '' : 's'
+              } — you will confirm the estimate before anything starts.`}
+            </SelectableText>
+          </>
+        ) : null}
+
+        {canRetry ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Retry review"
+            accessibilityState={{ disabled: starting }}
+            testID="writing-entry-retry-review"
+            onPress={handleRetry}
+            disabled={starting}
+            style={({ pressed }) => [
+              styles.actionButton,
+              styles.secondaryButton,
+              starting && styles.buttonDisabled,
+              pressed && styles.pressedFade,
+            ]}>
+            <SelectableText style={styles.secondaryButtonText}>Retry review</SelectableText>
+          </Pressable>
+        ) : null}
+
+        {reviews.length > 0 ? (
+          <View style={styles.card} testID="writing-entry-reviews">
+            <SelectableText style={styles.label}>Sentence reviews</SelectableText>
+            {reviews.map(review => (
+              <SelectableText
+                key={review.index}
+                style={styles.guidance}
+                testID={`writing-entry-review-${review.index}`}>
+                {`${review.index + 1}. ${review.corrected || review.rewrite}`}
+              </SelectableText>
+            ))}
+          </View>
+        ) : null}
+
+        {overall !== null ? (
+          <View style={styles.card} testID="writing-entry-overall">
+            <SelectableText style={styles.label}>Overall review</SelectableText>
+            <SelectableText style={styles.bodyText} testID="writing-entry-overall-summary">
+              {overall.summary}
+            </SelectableText>
+            <SelectableText style={styles.metaText} testID="writing-entry-overall-level">
+              {`Estimated level: ${overall.estimated_level}`}
+            </SelectableText>
+          </View>
+        ) : null}
+      </ScreenScrollView>
+
+      <ConfirmModal
+        visible={confirmOpen}
+        title="Review with AI?"
+        message={`About ${requestCount} AI request${
+          requestCount === 1 ? '' : 's'
+        }: this entry is split into short sections plus one overall review. Requests use your model failover chain and can be retried if they fail.`}
+        busy={starting}
+        error={confirmOpen ? (providerMissing ? runError : null) : null}
+        confirmLabel="Start review"
+        onCancel={() => {
+          if (!starting) {
+            setConfirmOpen(false);
+          }
+        }}
+        onConfirm={() => {
+          // startReviewRun owns its errors, so it never rejects.
+          void startReviewRun();
+        }}
+        testID="writing-entry-review-confirm"
+      />
     </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1 },
-  body: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: SCREEN_GUTTER,
-  },
-  text: { fontSize: 14, textAlign: 'center' },
-});

@@ -14,7 +14,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Pressable, StyleSheet, TextInput, View } from 'react-native';
-
+import { ConfirmModal } from '../components/ConfirmModal';
 import {
   SCREEN_GUTTER,
   SCREEN_TOP_SPACING,
@@ -46,7 +46,9 @@ import { generateDailyPrompt } from '../serverless/writingPrompt';
 import type { ThemeColors } from '../theme/colors';
 import { useTheme } from '../theme/ThemeContext';
 import { describeError } from '../utils/describeError';
+import { buildSentenceBlocks, planSegments, segmentSentences } from '../writing/chunking';
 import { recordWritingAiCall } from '../writing/feedbackStore';
+import { requestWritingReview } from '../writing/reviewSession';
 import type { WritingTopicContext } from '../writing/types';
 
 /** Soft target range for one entry. */
@@ -294,6 +296,7 @@ export function WritingComposeScreen({ navigation, route }: WritingComposeScreen
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
   const [actionError, setActionError] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<'finish' | 'review' | null>(null);
+  const [showReviewConfirm, setShowReviewConfirm] = useState(false);
 
   const entryIdRef = useRef<number | null>(routeEntryId);
   const promptRef = useRef<ComposerPrompt | null>(null);
@@ -618,21 +621,41 @@ export function WritingComposeScreen({ navigation, route }: WritingComposeScreen
     }
   }, [canAct, flushDraft, navigation]);
 
-  const handleReview = useCallback(async () => {
+  const handleReview = useCallback(() => {
     if (!canAct) {
       return;
     }
+    setActionError(null);
+    setShowReviewConfirm(true);
+  }, [canAct]);
+
+  /**
+   * The learner confirmed the estimated request count: persist the draft, mark
+   * it submitted, hand the confirmation to the entry screen (which starts the
+   * runner) and navigate there. No AI request is made here.
+   */
+  const confirmReview = useCallback(async () => {
+    if (busyAction !== null) {
+      return;
+    }
     setBusyAction('review');
+    setActionError(null);
     try {
       const id = await flushDraft();
       if (id === null) {
         return;
       }
+      const db = await getLocalDatabase();
+      await markWritingEntrySubmitted(db, id);
+      requestWritingReview(id);
+      setShowReviewConfirm(false);
       navigation.navigate('WritingEntry', { entryId: id });
+    } catch (err) {
+      setActionError(describeError(err));
     } finally {
       setBusyAction(null);
     }
-  }, [canAct, flushDraft, navigation]);
+  }, [busyAction, flushDraft, navigation]);
 
   const guidance =
     wordCount === 0
@@ -644,6 +667,8 @@ export function WritingComposeScreen({ navigation, route }: WritingComposeScreen
           : `Within the ${WRITING_MIN_WORDS}–${WRITING_MAX_WORDS} word target.`;
   const guidanceWarns =
     wordCount > 0 && (wordCount < WRITING_MIN_WORDS || wordCount > WRITING_MAX_WORDS);
+  const reviewRequestCount =
+    buildSentenceBlocks(planSegments(segmentSentences(content).length)).length + 1;
 
   const loadingInitial =
     modeStatus !== 'ready' ||
@@ -891,6 +916,27 @@ export function WritingComposeScreen({ navigation, route }: WritingComposeScreen
           )}
         </ScreenScrollView>
       )}
+
+      <ConfirmModal
+        visible={showReviewConfirm}
+        title="Review with AI?"
+        message={`About ${reviewRequestCount} AI request${
+          reviewRequestCount === 1 ? '' : 's'
+        }: this entry is split into short sections plus one overall review. Requests use your model failover chain and can be retried if they fail.`}
+        busy={busyAction === 'review'}
+        error={showReviewConfirm ? actionError : null}
+        confirmLabel="Start review"
+        onCancel={() => {
+          if (busyAction === null) {
+            setShowReviewConfirm(false);
+          }
+        }}
+        onConfirm={() => {
+          // confirmReview owns its errors, so it never rejects.
+          confirmReview();
+        }}
+        testID="writing-review-confirm"
+      />
     </Screen>
   );
 }

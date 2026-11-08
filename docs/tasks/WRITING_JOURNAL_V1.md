@@ -987,7 +987,7 @@ before designing the screen, and use `ScreenTitleBar` for the header.**
 
 ## TASK-WJ-015 — Finish writing, confirmation modal and review kickoff
 
-Status: `[ ]`
+Status: `[x]`
 
 Priority: `P1`
 
