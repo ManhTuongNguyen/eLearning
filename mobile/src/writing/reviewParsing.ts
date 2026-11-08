@@ -53,7 +53,7 @@ export interface BlockOwnRange {
  * parse handles bare JSON, and the outermost brace span recovers JSON wrapped
  * in code fences or prose.
  */
-function extractJsonObject(text: string): unknown {
+export function extractJsonObject(text: string): unknown {
   try {
     return JSON.parse(text.trim());
   } catch {

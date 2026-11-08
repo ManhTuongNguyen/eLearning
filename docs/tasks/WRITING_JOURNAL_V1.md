@@ -759,7 +759,7 @@ Priority: `P1`
 
 ## TASK-WJ-008 — Overall review service
 
-Status: `[ ]`
+Status: `[x]`
 
 Priority: `P1`
 
