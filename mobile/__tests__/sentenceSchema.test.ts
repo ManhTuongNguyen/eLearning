@@ -60,12 +60,12 @@ async function countRows(db: SqlDriver, table: string): Promise<number> {
 }
 
 describe('sentence schema (TASK-SENT-003, TASK-SENT-015)', () => {
-  test('a fresh database creates the sentence bank and records version 12', async () => {
+  test('a fresh database creates the sentence bank and records the current version', async () => {
     const db = await openSqlJsDriver();
     await migrateDatabase(db);
 
-    expect(SCHEMA_VERSION).toBe(12);
-    expect(await userVersion(db)).toBe(12);
+    expect(SCHEMA_VERSION).toBe(13);
+    expect(await userVersion(db)).toBe(13);
 
     const tables = await schemaNames(db, 'table');
     expect(tables).toEqual(

@@ -498,6 +498,110 @@ const MIGRATION_012: readonly string[] = [
 ];
 
 /**
+ * v13 — Writing Journal (WRITING_JOURNAL_V1, serverless only).
+ *
+ * Six feature tables plus the AI-call audit trail:
+ *
+ * - `writing_topics` are learner-created prompts/situations (`is_system` is
+ *   reserved for a future seeded topic);
+ * - `writing_entries` keeps the learner's immutable writing and its lifecycle
+ *   (`draft` → `submitted` → `reviewing` → `reviewed`/`failed`);
+ * - `writing_daily_prompts` caches the generated prompt once per local day
+ *   (`day_key` UNIQUE);
+ * - `writing_feedback_jobs` is one resumable row per entry;
+ * - `writing_sentence_reviews` keeps one merged per-sentence result per entry
+ *   (UNIQUE entry/sentence) and `writing_overall_reviews` appends the overall
+ *   review attempts;
+ * - `writing_ai_calls` stores every raw prompt/block/overall response.
+ *
+ * Deleting an entry cascades its job, reviews and AI calls; deleting a topic
+ * only clears `topic_id` (`ON DELETE SET NULL`) so the entry stays in history.
+ */
+const MIGRATION_013: readonly string[] = [
+  `CREATE TABLE writing_topics (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      title TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      extra_prompt TEXT NOT NULL DEFAULT '',
+      is_system INTEGER NOT NULL DEFAULT 0 CHECK (is_system IN (0, 1)),
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+   )`,
+  `CREATE TABLE writing_entries (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      topic_id INTEGER REFERENCES writing_topics (id) ON DELETE SET NULL,
+      prompt_text TEXT NOT NULL DEFAULT '',
+      prompt_source TEXT NOT NULL DEFAULT 'daily'
+        CHECK (prompt_source IN ('daily', 'topic', 'custom')),
+      prompt_day TEXT,
+      content TEXT NOT NULL DEFAULT '',
+      word_count INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'draft'
+        CHECK (status IN ('draft', 'submitted', 'reviewing', 'reviewed', 'failed')),
+      cefr_estimate TEXT
+        CHECK (cefr_estimate IS NULL OR cefr_estimate IN ('A1', 'A2', 'B1', 'B2', 'C1', 'C2')),
+      error_message TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      submitted_at TEXT,
+      reviewed_at TEXT
+   )`,
+  `CREATE TABLE writing_daily_prompts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      day_key TEXT NOT NULL UNIQUE,
+      topic_id INTEGER REFERENCES writing_topics (id) ON DELETE SET NULL,
+      prompt_text TEXT NOT NULL,
+      created_at TEXT NOT NULL
+   )`,
+  `CREATE TABLE writing_feedback_jobs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      entry_id INTEGER NOT NULL UNIQUE REFERENCES writing_entries (id) ON DELETE CASCADE,
+      status TEXT NOT NULL DEFAULT 'queued'
+        CHECK (status IN ('queued', 'running', 'done', 'failed')),
+      total_blocks INTEGER NOT NULL DEFAULT 0,
+      completed_blocks INTEGER NOT NULL DEFAULT 0,
+      overall_done INTEGER NOT NULL DEFAULT 0 CHECK (overall_done IN (0, 1)),
+      attempts INTEGER NOT NULL DEFAULT 0,
+      error_message TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+   )`,
+  `CREATE TABLE writing_sentence_reviews (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      entry_id INTEGER NOT NULL REFERENCES writing_entries (id) ON DELETE CASCADE,
+      sentence_index INTEGER NOT NULL,
+      original_text TEXT NOT NULL,
+      review_json TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      UNIQUE (entry_id, sentence_index)
+   )`,
+  `CREATE TABLE writing_overall_reviews (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      entry_id INTEGER NOT NULL REFERENCES writing_entries (id) ON DELETE CASCADE,
+      review_json TEXT NOT NULL,
+      raw_text TEXT NOT NULL DEFAULT '',
+      model TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+   )`,
+  `CREATE TABLE writing_ai_calls (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      entry_id INTEGER REFERENCES writing_entries (id) ON DELETE CASCADE,
+      purpose TEXT NOT NULL CHECK (purpose IN ('prompt', 'sentence_block', 'overall')),
+      block_index INTEGER,
+      request_summary TEXT NOT NULL DEFAULT '',
+      raw_response TEXT NOT NULL DEFAULT '',
+      model TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'ok' CHECK (status IN ('ok', 'error')),
+      error_message TEXT,
+      created_at TEXT NOT NULL
+   )`,
+  `CREATE INDEX idx_writing_entries_created ON writing_entries (created_at)`,
+  `CREATE INDEX idx_writing_sentence_reviews_entry ON writing_sentence_reviews (entry_id)`,
+  `CREATE INDEX idx_writing_overall_reviews_entry ON writing_overall_reviews (entry_id)`,
+  `CREATE INDEX idx_writing_feedback_jobs_entry ON writing_feedback_jobs (entry_id)`,
+];
+
+/**
  * Ordered migration list; length is the current schema version. Append new
  * entries — never edit shipped ones.
  */
@@ -514,6 +618,7 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
   MIGRATION_010,
   MIGRATION_011,
   MIGRATION_012,
+  MIGRATION_013,
 ];
 
 export const SCHEMA_VERSION: number = MIGRATIONS.length;

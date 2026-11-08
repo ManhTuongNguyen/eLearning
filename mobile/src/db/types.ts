@@ -641,3 +641,441 @@ export interface WordTopicSummary extends WordTopicRecord {
  * semantics the sentence log uses, so both histories train the FSRS optimizer.
  */
 export type WordReviewLogInput = SentenceReviewLogInput;
+
+// --- Writing Journal (WRITING_JOURNAL_V1, migration v13) --------------------
+
+/**
+ * The six CEFR levels a writing review may estimate. Deliberately narrower
+ * than {@link EnglishLevel}: an estimate is informational and never `AUTO`.
+ */
+export type CefrLevel = 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2';
+
+/** Every valid CEFR estimate, lowest first. */
+export const CEFR_LEVELS: readonly CefrLevel[] = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+
+/** How a writing entry's prompt was chosen. */
+export type WritingPromptSource = 'daily' | 'topic' | 'custom';
+
+/** Lifecycle of one writing entry. */
+export type WritingEntryStatus = 'draft' | 'submitted' | 'reviewing' | 'reviewed' | 'failed';
+
+/** Lifecycle of the resumable feedback job for one entry. */
+export type WritingFeedbackJobStatus = 'queued' | 'running' | 'done' | 'failed';
+
+/** Which model request produced an AI-call audit row. */
+export type WritingAiCallPurpose = 'prompt' | 'sentence_block' | 'overall';
+
+/** Whether the recorded AI call succeeded or failed. */
+export type WritingAiCallStatus = 'ok' | 'error';
+
+/** The §2.4 issue categories; unknown model values normalize to `other`. */
+export type WritingIssueType =
+  | 'grammar'
+  | 'spelling'
+  | 'punctuation'
+  | 'tense'
+  | 'articles'
+  | 'preposition'
+  | 'word_order'
+  | 'word_choice'
+  | 'agreement'
+  | 'unclear'
+  | 'other';
+
+/** Every valid issue type, used to normalize model output. */
+export const WRITING_ISSUE_TYPES: readonly WritingIssueType[] = [
+  'grammar',
+  'spelling',
+  'punctuation',
+  'tense',
+  'articles',
+  'preposition',
+  'word_order',
+  'word_choice',
+  'agreement',
+  'unclear',
+  'other',
+];
+
+/** `naturalness.level` from the §2.4 contract. */
+export type WritingNaturalnessLevel = 'natural' | 'slightly_unnatural' | 'unnatural';
+
+/** `register` from the §2.4 contract. */
+export type WritingRegister = 'neutral' | 'formal' | 'informal';
+
+/** `level_confidence` from the §2.5 contract. */
+export type WritingLevelConfidence = 'low' | 'medium' | 'high';
+
+/** One concrete issue in a learner's sentence. */
+export interface WritingIssue {
+  type: WritingIssueType;
+  wrong: string;
+  suggestion: string;
+  explanation: string;
+  rule: string;
+}
+
+/** One vocabulary upgrade suggested for a sentence. */
+export interface WritingVocabularyUpgrade {
+  from: string;
+  to: string;
+  reason: string;
+}
+
+/** How natural one sentence reads. */
+export interface WritingNaturalness {
+  level: WritingNaturalnessLevel;
+  note: string;
+}
+
+/** How one sentence connects to its neighbours. */
+export interface WritingCoherence {
+  note: string;
+}
+
+/** The parsed per-sentence review stored in `writing_sentence_reviews`. */
+export interface WritingSentenceReview {
+  index: number;
+  corrected: string;
+  rewrite: string;
+  issues: WritingIssue[];
+  vocabulary_upgrades: WritingVocabularyUpgrade[];
+  naturalness: WritingNaturalness;
+  coherence: WritingCoherence;
+  register: WritingRegister;
+  rewrite_reason: string;
+  major_change: boolean;
+}
+
+/** One recurring error pattern in the overall review. */
+export interface WritingRecurringError {
+  type: WritingIssueType;
+  note: string;
+  example: string;
+}
+
+/** The parsed overall review stored in `writing_overall_reviews` (§2.5). */
+export interface WritingOverallReview {
+  estimated_level: CefrLevel;
+  level_confidence: WritingLevelConfidence;
+  level_rationale: string;
+  summary: string;
+  strengths: string[];
+  weaknesses: string[];
+  recurring_errors: WritingRecurringError[];
+  grammar_notes: string[];
+  vocabulary_notes: string[];
+  coherence_notes: string[];
+  next_steps: string[];
+  encouragement: string;
+  level_plus_paragraph: string;
+  level_plus_explanation: string;
+  suggested_prompts: string[];
+}
+
+/** A learner-created writing topic/situation. */
+export interface WritingTopicRecord {
+  id: number;
+  title: string;
+  description: string;
+  extra_prompt: string;
+  /** Reserved for a future seeded topic; never true for learner topics. */
+  is_system: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+/** One journal entry plus its lifecycle metadata. */
+export interface WritingEntryRecord {
+  id: number;
+  topic_id: number | null;
+  prompt_text: string;
+  prompt_source: WritingPromptSource;
+  /** `YYYY-MM-DD` for a daily prompt, otherwise null. */
+  prompt_day: string | null;
+  content: string;
+  word_count: number;
+  status: WritingEntryStatus;
+  cefr_estimate: CefrLevel | null;
+  error_message: string | null;
+  created_at: string;
+  updated_at: string;
+  submitted_at: string | null;
+  reviewed_at: string | null;
+}
+
+/** The cached daily prompt for one local day. */
+export interface WritingDailyPromptRecord {
+  id: number;
+  day_key: string;
+  topic_id: number | null;
+  prompt_text: string;
+  created_at: string;
+}
+
+/** The resumable feedback job for one entry. */
+export interface WritingFeedbackJobRecord {
+  id: number;
+  entry_id: number;
+  status: WritingFeedbackJobStatus;
+  total_blocks: number;
+  completed_blocks: number;
+  overall_done: boolean;
+  attempts: number;
+  error_message: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** One merged per-sentence review row (`review_json` parsed). */
+export interface WritingSentenceReviewRecord {
+  id: number;
+  entry_id: number;
+  sentence_index: number;
+  original_text: string;
+  review_json: WritingSentenceReview;
+  created_at: string;
+}
+
+/** One overall review attempt (`review_json` parsed). */
+export interface WritingOverallReviewRecord {
+  id: number;
+  entry_id: number;
+  review_json: WritingOverallReview;
+  raw_text: string;
+  model: string;
+  created_at: string;
+}
+
+/** One AI request/response audit row; never stores the API key. */
+export interface WritingAiCallRecord {
+  id: number;
+  entry_id: number | null;
+  purpose: WritingAiCallPurpose;
+  block_index: number | null;
+  request_summary: string;
+  raw_response: string;
+  model: string;
+  status: WritingAiCallStatus;
+  error_message: string | null;
+  created_at: string;
+}
+
+/** Attributes accepted when creating a writing topic; omitted fields default. */
+export interface NewWritingTopic {
+  title: string;
+  description?: string;
+  extra_prompt?: string;
+}
+
+/** Attributes accepted when creating a writing entry; omitted fields default. */
+export interface NewWritingEntry {
+  topic_id?: number | null;
+  prompt_text?: string;
+  prompt_source?: WritingPromptSource;
+  prompt_day?: string | null;
+  content?: string;
+  word_count?: number;
+  status?: WritingEntryStatus;
+}
+
+/** Decode a stored JSON column without ever throwing. */
+function parseJsonValue(raw: unknown): unknown {
+  if (typeof raw !== 'string') {
+    return raw;
+  }
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function textOf(value: unknown): string {
+  return typeof value === 'string' ? value : '';
+}
+
+/** Non-empty trimmed strings from an optional array. */
+function writingStringList(raw: unknown): string[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  return raw.filter((item): item is string => typeof item === 'string' && item.trim() !== '');
+}
+
+function normalizeIssue(raw: unknown): WritingIssue | null {
+  if (!isRecord(raw)) {
+    return null;
+  }
+  const wrong = textOf(raw.wrong);
+  const suggestion = textOf(raw.suggestion);
+  const explanation = textOf(raw.explanation);
+  const rule = textOf(raw.rule);
+  if (!wrong && !suggestion && !explanation && !rule) {
+    return null;
+  }
+  const type =
+    typeof raw.type === 'string' && (WRITING_ISSUE_TYPES as readonly string[]).includes(raw.type)
+      ? (raw.type as WritingIssueType)
+      : 'other';
+  return { type, wrong, suggestion, explanation, rule };
+}
+
+function normalizeVocabulary(raw: unknown): WritingVocabularyUpgrade | null {
+  if (!isRecord(raw)) {
+    return null;
+  }
+  const from = textOf(raw.from);
+  const to = textOf(raw.to);
+  if (!from && !to) {
+    return null;
+  }
+  return { from, to, reason: textOf(raw.reason) };
+}
+
+function normalizeNaturalnessLevel(raw: unknown): WritingNaturalnessLevel {
+  if (raw === 'slightly_unnatural' || raw === 'unnatural') {
+    return raw;
+  }
+  return 'natural';
+}
+
+function normalizeRegister(raw: unknown): WritingRegister {
+  if (raw === 'formal' || raw === 'informal') {
+    return raw;
+  }
+  return 'neutral';
+}
+
+/**
+ * Normalize one decoded sentence-review object into the §2.4 shape. Missing
+ * optional fields get safe defaults; malformed entries are dropped rather than
+ * throwing. The caller decides whether `corrected`/`rewrite` are required.
+ */
+export function normalizeWritingSentenceReview(value: unknown): WritingSentenceReview | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const index =
+    typeof value.index === 'number' && Number.isFinite(value.index) ? Math.trunc(value.index) : 0;
+  const naturalnessRaw = isRecord(value.naturalness) ? value.naturalness : {};
+  const coherenceRaw = isRecord(value.coherence) ? value.coherence : {};
+  return {
+    index,
+    corrected: textOf(value.corrected),
+    rewrite: textOf(value.rewrite),
+    issues: Array.isArray(value.issues)
+      ? value.issues.map(normalizeIssue).filter((issue): issue is WritingIssue => issue !== null)
+      : [],
+    vocabulary_upgrades: Array.isArray(value.vocabulary_upgrades)
+      ? value.vocabulary_upgrades
+          .map(normalizeVocabulary)
+          .filter((upgrade): upgrade is WritingVocabularyUpgrade => upgrade !== null)
+      : [],
+    naturalness: {
+      level: normalizeNaturalnessLevel(naturalnessRaw.level),
+      note: textOf(naturalnessRaw.note),
+    },
+    coherence: { note: textOf(coherenceRaw.note) },
+    register: normalizeRegister(value.register),
+    rewrite_reason: textOf(value.rewrite_reason),
+    major_change: value.major_change === true,
+  };
+}
+
+/**
+ * Parse a stored `writing_sentence_reviews.review_json` value. Malformed JSON
+ * or a non-object payload yields `null` instead of throwing, so one corrupt
+ * row never crashes the entry screen.
+ */
+export function parseWritingSentenceReview(raw: unknown): WritingSentenceReview | null {
+  return normalizeWritingSentenceReview(parseJsonValue(raw));
+}
+
+/** Serialize a sentence review into the `review_json` text form. */
+export function serializeWritingSentenceReview(review: WritingSentenceReview): string {
+  return JSON.stringify(review);
+}
+
+function normalizeRecurringError(raw: unknown): WritingRecurringError | null {
+  if (!isRecord(raw)) {
+    return null;
+  }
+  const note = textOf(raw.note);
+  const example = textOf(raw.example);
+  if (!note && !example) {
+    return null;
+  }
+  const type =
+    typeof raw.type === 'string' && (WRITING_ISSUE_TYPES as readonly string[]).includes(raw.type)
+      ? (raw.type as WritingIssueType)
+      : 'other';
+  return { type, note, example };
+}
+
+function normalizeConfidence(raw: unknown): WritingLevelConfidence {
+  if (raw === 'low' || raw === 'high') {
+    return raw;
+  }
+  return 'medium';
+}
+
+function normalizeCefrLevel(raw: unknown): CefrLevel | null {
+  return typeof raw === 'string' && (CEFR_LEVELS as readonly string[]).includes(raw)
+    ? (raw as CefrLevel)
+    : null;
+}
+
+/**
+ * Normalize one decoded overall-review object into the §2.5 shape. An invalid
+ * or missing `estimated_level` makes the payload unusable and yields `null`;
+ * every other optional field gets a safe default.
+ */
+export function normalizeWritingOverallReview(value: unknown): WritingOverallReview | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const estimatedLevel = normalizeCefrLevel(value.estimated_level);
+  if (!estimatedLevel) {
+    return null;
+  }
+  return {
+    estimated_level: estimatedLevel,
+    level_confidence: normalizeConfidence(value.level_confidence),
+    level_rationale: textOf(value.level_rationale),
+    summary: textOf(value.summary),
+    strengths: writingStringList(value.strengths),
+    weaknesses: writingStringList(value.weaknesses),
+    recurring_errors: Array.isArray(value.recurring_errors)
+      ? value.recurring_errors
+          .map(normalizeRecurringError)
+          .filter((error): error is WritingRecurringError => error !== null)
+      : [],
+    grammar_notes: writingStringList(value.grammar_notes),
+    vocabulary_notes: writingStringList(value.vocabulary_notes),
+    coherence_notes: writingStringList(value.coherence_notes),
+    next_steps: writingStringList(value.next_steps),
+    encouragement: textOf(value.encouragement),
+    level_plus_paragraph: textOf(value.level_plus_paragraph),
+    level_plus_explanation: textOf(value.level_plus_explanation),
+    suggested_prompts: writingStringList(value.suggested_prompts),
+  };
+}
+
+/**
+ * Parse a stored `writing_overall_reviews.review_json` value. Malformed JSON,
+ * a non-object payload or a missing/invalid CEFR estimate yields `null`
+ * instead of throwing.
+ */
+export function parseWritingOverallReview(raw: unknown): WritingOverallReview | null {
+  return normalizeWritingOverallReview(parseJsonValue(raw));
+}
+
+/** Serialize an overall review into the `review_json` text form. */
+export function serializeWritingOverallReview(review: WritingOverallReview): string {
+  return JSON.stringify(review);
+}

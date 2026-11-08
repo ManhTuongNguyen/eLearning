@@ -576,7 +576,7 @@ Priority: `P1`
 
 ## TASK-WJ-002 — Schema version 13 and writing row types
 
-Status: `[ ]`
+Status: `[x]`
 
 Priority: `P1`
 

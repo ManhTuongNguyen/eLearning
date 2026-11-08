@@ -88,12 +88,12 @@ async function countRows(
 }
 
 describe('word bank schema (TASK-WB-001)', () => {
-  test('a fresh database creates the word bank and records version 12', async () => {
+  test('a fresh database creates the word bank and records the current version', async () => {
     const db = await openSqlJsDriver();
     await migrateDatabase(db);
 
-    expect(SCHEMA_VERSION).toBe(12);
-    expect(await userVersion(db)).toBe(12);
+    expect(SCHEMA_VERSION).toBe(13);
+    expect(await userVersion(db)).toBe(13);
 
     const tables = await schemaNames(db, 'table');
     expect(tables).toEqual(
