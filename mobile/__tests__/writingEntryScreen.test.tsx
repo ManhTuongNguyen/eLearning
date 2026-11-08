@@ -9,7 +9,7 @@
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import type { SqlDriver } from '../src/db/driver';
 import { migrateDatabase } from '../src/db/migrations';
-import type { WritingOverallReview } from '../src/db/types';
+import type { WritingOverallReview, WritingSentenceReview } from '../src/db/types';
 import {
   createWritingEntry,
   getWritingEntryById,
@@ -17,6 +17,7 @@ import {
   listSentenceReviews,
   setWritingEntryStatus,
   upsertFeedbackJob,
+  upsertSentenceReview,
 } from '../src/db/writingRepository';
 import { ModeProvider } from '../src/mode/ModeContext';
 import { saveApplicationMode } from '../src/mode/modeStorage';
@@ -133,16 +134,31 @@ interface FakeComplete {
 
 /** Fake provider client whose `complete` is recorded and fully controllable. */
 function fakeComplete(
-  respond: (request: CompletionRequest, callIndex: number) => string,
+  respond: (request: CompletionRequest, callIndex: number) => string | Promise<string>,
 ): FakeComplete {
   const requests: CompletionRequest[] = [];
   const complete = jest.fn(async (request: CompletionRequest): Promise<CompletionResult> => {
     const callIndex = requests.length;
     requests.push(request);
-    const text = respond(request, callIndex);
+    const text = await respond(request, callIndex);
     return { text, model: 'fake-model', finishReason: 'stop', requestId: null };
   });
   return { complete, requests };
+}
+
+function storedReview(index: number): WritingSentenceReview {
+  return {
+    index,
+    corrected: `Corrected ${index}.`,
+    rewrite: `Rewritten ${index}.`,
+    issues: [],
+    vocabulary_upgrades: [],
+    naturalness: { level: 'natural', note: '' },
+    coherence: { note: '' },
+    register: 'neutral',
+    rewrite_reason: '',
+    major_change: false,
+  };
 }
 
 const navigate = jest.fn();
@@ -410,6 +426,89 @@ describe('WritingEntryScreen — resume and retry', () => {
     });
     expect(complete).toHaveBeenCalledTimes(3);
     expect(view.queryByTestId('writing-entry-review')).toBeNull();
+  });
+});
+
+describe('WritingEntryScreen — progress states', () => {
+  test('shows determinate progress and appends sections as blocks finish', async () => {
+    let releaseSecondBlock!: () => void;
+    const secondBlockGate = new Promise<void>(resolve => {
+      releaseSecondBlock = resolve;
+    });
+    const { complete } = fakeComplete(async request => {
+      if (!isOverallRequest(request) && reviewIndices(request).some(index => index >= 5)) {
+        await secondBlockGate;
+      }
+      return defaultRespond(request);
+    });
+    registry.createProviderClient.mockReturnValue({ complete } as never);
+    const entryId = await seedEntry('submitted');
+
+    const view = await renderEntry(entryId);
+    await waitFor(() => {
+      expect(view.getByTestId('writing-entry-review')).toBeTruthy();
+    });
+    await fireEvent.press(view.getByTestId('writing-entry-review'));
+    await fireEvent.press(view.getByTestId('writing-entry-review-confirm-confirm'));
+
+    // First block done: one of two sections, the overall review still pending.
+    await waitFor(() => {
+      expect(view.getByTestId('writing-entry-review-0')).toBeTruthy();
+    });
+    expect(view.getByTestId('writing-entry-progress-label')).toHaveTextContent(
+      'Reviewing 1 of 2 sections',
+    );
+    expect(view.getByTestId('writing-entry-progress-bar').props.accessibilityValue).toEqual({
+      min: 0,
+      max: 2,
+      now: 1,
+    });
+    expect(view.getByTestId('writing-entry-overall-placeholder')).toBeTruthy();
+    expect(view.queryByTestId('writing-entry-overall')).toBeNull();
+    expect(view.queryByTestId('writing-entry-review-5')).toBeNull();
+
+    await act(async () => {
+      releaseSecondBlock();
+    });
+
+    await waitFor(() => {
+      expect(view.getByTestId('writing-entry-status')).toHaveTextContent('Reviewed');
+    });
+    expect(view.getByTestId('writing-entry-review-5')).toBeTruthy();
+    expect(view.getByTestId('writing-entry-overall')).toBeTruthy();
+    expect(view.queryByTestId('writing-entry-overall-placeholder')).toBeNull();
+  });
+
+  test('a failed entry resumes on mount from its persisted sections', async () => {
+    const entry = await createWritingEntry(db, {
+      prompt_text: 'Describe a market you visited.',
+      content: narrate(10),
+      word_count: 30,
+      status: 'draft',
+    });
+    for (let index = 0; index < 5; index += 1) {
+      await upsertSentenceReview(db, {
+        entry_id: entry.id,
+        sentence_index: index,
+        original_text: `Sentence number ${index}.`,
+        review: storedReview(index),
+      });
+    }
+    await setWritingEntryStatus(db, entry.id, 'failed', 'invalid API key');
+
+    const { complete, requests } = fakeComplete(defaultRespond);
+    registry.createProviderClient.mockReturnValue({ complete } as never);
+
+    const view = await renderEntry(entry.id);
+
+    await waitFor(async () => {
+      expect((await getWritingEntryById(db, entry.id))?.status).toBe('reviewed');
+    });
+    // Only the unpersisted block and the overall request ran.
+    expect(complete).toHaveBeenCalledTimes(2);
+    expect(requests.some(request => reviewIndices(request).includes(0))).toBe(false);
+    expect(view.queryByTestId('writing-entry-review-confirm-modal')).toBeNull();
+    expect(view.getByTestId('writing-entry-status')).toHaveTextContent('Reviewed');
   });
 });
 

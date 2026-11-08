@@ -1030,7 +1030,7 @@ Priority: `P1`
 
 ## TASK-WJ-016 — Feedback progress states
 
-Status: `[ ]`
+Status: `[x]`
 
 Priority: `P1`
 

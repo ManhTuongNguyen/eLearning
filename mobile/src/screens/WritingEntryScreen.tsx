@@ -144,6 +144,48 @@ export function createWritingEntryStyles(c: ThemeColors) {
       borderRadius: 999,
       backgroundColor: c.primary,
     },
+    progressHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 10,
+    },
+    progressLabel: {
+      fontSize: 15,
+      fontWeight: '700',
+      color: c.textPrimary,
+    },
+    progressPercent: {
+      fontSize: 12,
+      fontWeight: '600',
+      color: c.textMuted,
+    },
+    reviewRow: {
+      gap: 3,
+      paddingTop: 8,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: c.border,
+    },
+    reviewIndex: {
+      fontSize: 12,
+      fontWeight: '700',
+      color: c.textMuted,
+      textTransform: 'uppercase',
+      letterSpacing: 0.3,
+    },
+    reviewBadge: {
+      alignSelf: 'flex-start',
+      borderWidth: 1,
+      borderColor: c.warning,
+      borderRadius: 999,
+      paddingHorizontal: 8,
+      paddingVertical: 1,
+    },
+    reviewBadgeText: {
+      fontSize: 11,
+      fontWeight: '700',
+      color: c.warning,
+    },
     guidance: {
       fontSize: 13,
       lineHeight: 18,
@@ -475,11 +517,23 @@ export function WritingEntryScreen({ navigation, route }: WritingEntryScreenProp
         </View>
 
         {showProgress ? (
-          <View style={styles.card} testID="writing-entry-progress">
-            <SelectableText style={styles.guidance}>
-              {`Reviewing ${Math.min(completed, total)} of ${total} sections`}
-            </SelectableText>
-            <View style={styles.progressTrack}>
+          <View
+            style={styles.card}
+            testID="writing-entry-progress"
+            accessibilityLiveRegion="polite">
+            <View style={styles.progressHeader}>
+              <SelectableText style={styles.progressLabel} testID="writing-entry-progress-label">
+                {`Reviewing ${Math.min(completed, total)} of ${total} sections`}
+              </SelectableText>
+              <SelectableText style={styles.progressPercent}>
+                {`${total === 0 ? 0 : Math.round((completed / total) * 100)}%`}
+              </SelectableText>
+            </View>
+            <View
+              testID="writing-entry-progress-bar"
+              accessibilityRole="progressbar"
+              accessibilityValue={{ min: 0, max: total, now: Math.min(completed, total) }}
+              style={styles.progressTrack}>
               <View
                 style={[
                   styles.progressFill,
@@ -487,6 +541,10 @@ export function WritingEntryScreen({ navigation, route }: WritingEntryScreenProp
                 ]}
               />
             </View>
+            <SelectableText style={styles.guidance}>
+              Each section is reviewed in its own request. Results appear here as soon as they
+              arrive.
+            </SelectableText>
           </View>
         ) : null}
 
@@ -555,13 +613,33 @@ export function WritingEntryScreen({ navigation, route }: WritingEntryScreenProp
           <View style={styles.card} testID="writing-entry-reviews">
             <SelectableText style={styles.label}>Sentence reviews</SelectableText>
             {reviews.map(review => (
-              <SelectableText
-                key={review.index}
-                style={styles.guidance}
-                testID={`writing-entry-review-${review.index}`}>
-                {`${review.index + 1}. ${review.corrected || review.rewrite}`}
-              </SelectableText>
+              <View key={review.index} style={styles.reviewRow}>
+                <SelectableText style={styles.reviewIndex}>
+                  {`Section ${review.index + 1}`}
+                </SelectableText>
+                <SelectableText
+                  style={styles.bodyText}
+                  testID={`writing-entry-review-${review.index}`}>
+                  {review.corrected || review.rewrite}
+                </SelectableText>
+                {review.major_change ? (
+                  <View style={styles.reviewBadge}>
+                    <SelectableText style={styles.reviewBadgeText}>
+                      Suggested rewrite
+                    </SelectableText>
+                  </View>
+                ) : null}
+              </View>
             ))}
+          </View>
+        ) : null}
+
+        {overall === null && (showProgress || entry.status === 'failed') ? (
+          <View style={styles.card} testID="writing-entry-overall-placeholder">
+            <SelectableText style={styles.label}>Overall review</SelectableText>
+            <SelectableText style={styles.guidance}>
+              The overall review will appear here once every section has been reviewed.
+            </SelectableText>
           </View>
         ) : null}
 
