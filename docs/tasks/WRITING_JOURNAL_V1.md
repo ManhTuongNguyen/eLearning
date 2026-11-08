@@ -700,7 +700,7 @@ Priority: `P1`
 
 ## TASK-WJ-006 — Sentence-block review contract and parser
 
-Status: `[ ]`
+Status: `[x]`
 
 Priority: `P1`
 
