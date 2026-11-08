@@ -43,6 +43,13 @@ describe('Icon seam', () => {
     expect(String(probe.props.className)).toContain('lucide-speech');
   });
 
+  it('renders the writing-journal glyph', async () => {
+    const view = await render(<Icon name="journal" />);
+    const journal = view.getByTestId('icon-journal', { includeHiddenElements: true });
+    expect(String(journal.props.className)).toContain('lucide-notebook-pen');
+    await view.unmount();
+  });
+
   it('maps each semantic name onto a distinct icon component', async () => {
     const chat = await render(<Icon name="chat" />);
     const chatNode = chat.getByTestId('icon-chat', { includeHiddenElements: true });
@@ -57,6 +64,7 @@ describe('Icon seam', () => {
     const required: IconName[] = [
       'chat',
       'history',
+      'journal',
       'listening',
       'speaking',
       'speakingHistory',

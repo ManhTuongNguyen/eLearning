@@ -26,6 +26,7 @@ import {
   List as ListIcon,
   MessageSquare,
   MicVocal,
+  NotebookPen,
   Play,
   Plus,
   RefreshCw,
@@ -45,6 +46,7 @@ import {
 export const ICON_NAMES = [
   'chat',
   'history',
+  'journal',
   'listening',
   'speaking',
   'speakingHistory',
@@ -77,6 +79,7 @@ export type IconName = (typeof ICON_NAMES)[number];
 export const ICON_COMPONENTS: Record<IconName, LucideIcon> = {
   chat: MessageSquare,
   history: History,
+  journal: NotebookPen,
   listening: Headphones,
   speaking: MicVocal,
   speakingHistory: ListChecks,

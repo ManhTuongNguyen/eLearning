@@ -556,7 +556,7 @@ Priority: `P1`
 
 ## TASK-WJ-001 — Icon seam: writing-journal glyph
 
-Status: `[ ]`
+Status: `[x]`
 
 Priority: `P1`
 
