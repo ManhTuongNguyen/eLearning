@@ -1257,7 +1257,7 @@ Priority: `P1`
 
 ## TASK-WJ-023 — Final quality gates and regression audit
 
-Status: `[ ]`
+Status: `[x]`
 
 Priority: `P1`
 
