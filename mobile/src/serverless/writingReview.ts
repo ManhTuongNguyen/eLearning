@@ -85,14 +85,12 @@ function topicLines(topic: WritingReviewTopic | null | undefined): string | null
     return null;
   }
   const lines: string[] = [];
-  const title = topic.title?.trim();
-  const description = topic.description?.trim();
+  const parts = [topic.title?.trim(), topic.description?.trim()].filter((part): part is string =>
+    Boolean(part),
+  );
   const extra = topic.extra_prompt?.trim();
-  if (title) {
-    lines.push(`Topic: ${title}`);
-  }
-  if (description) {
-    lines.push(`Situation context: ${description}`);
+  if (parts.length > 0) {
+    lines.push(`Writing situation: ${parts.join(' — ')}`);
   }
   if (extra) {
     lines.push(`Extra guidance from the learner: ${extra}`);

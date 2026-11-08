@@ -1,11 +1,11 @@
 /**
- * Per-sentence writing feedback UI tests (TASK-WJ-017).
+ * Per-sentence writing feedback UI tests (TASK-WJ-017, collapsible update).
  *
- * These pin the token-driven red/green diff, colour-independent accessibility
- * labels, whole-sentence replacement mode, every populated §2.4 field and the
- * selectable-text rule.
+ * These pin the collapsed-by-default original sentence, the token-driven
+ * red/green diff, colour-independent accessibility labels, whole-sentence
+ * replacement mode, every populated §2.4 field and the selectable-text rule.
  */
-import { render } from '@testing-library/react-native';
+import { fireEvent, render } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 
 import { createWritingDiffStyles, WritingDiffText } from '../src/components/WritingDiffText';
@@ -101,10 +101,48 @@ describe('WritingDiffText', () => {
 });
 
 describe('WritingSentenceReviewCard', () => {
-  test('renders inline corrected and better-version diffs', async () => {
+  /** Render a card and expand it, the state every detail assertion needs. */
+  async function renderExpandedCard(review: WritingSentenceReview = FULL_REVIEW) {
+    const view = await renderWithTheme(
+      <WritingSentenceReviewCard originalText={ORIGINAL} review={review} testID="card" />,
+    );
+    await fireEvent.press(view.getByTestId('card-toggle'));
+    return view;
+  }
+
+  test('starts collapsed showing only the original sentence', async () => {
     const view = await renderWithTheme(
       <WritingSentenceReviewCard originalText={ORIGINAL} review={FULL_REVIEW} testID="card" />,
     );
+
+    expect(view.getByTestId('card-original')).toHaveTextContent(ORIGINAL);
+    expect(view.getByText('Show feedback')).toBeTruthy();
+    expect(view.queryByTestId('card-details')).toBeNull();
+    expect(view.queryByTestId('card-corrected-diff')).toBeNull();
+    expect(view.queryByTestId('card-issues')).toBeNull();
+    const toggle = view.getByTestId('card-toggle');
+    expect(toggle.props.accessibilityRole).toBe('button');
+    expect(toggle.props.accessibilityState).toEqual({ expanded: false });
+    expect(toggle.props.accessibilityLabel).toBe(`Expand feedback for sentence 1: ${ORIGINAL}`);
+  });
+
+  test('expands on tap and collapses again', async () => {
+    const view = await renderWithTheme(
+      <WritingSentenceReviewCard originalText={ORIGINAL} review={FULL_REVIEW} testID="card" />,
+    );
+
+    await fireEvent.press(view.getByTestId('card-toggle'));
+    expect(view.getByTestId('card-details')).toBeTruthy();
+    expect(view.getByText('Hide feedback')).toBeTruthy();
+    expect(view.getByTestId('card-toggle').props.accessibilityState).toEqual({ expanded: true });
+
+    await fireEvent.press(view.getByTestId('card-toggle'));
+    expect(view.queryByTestId('card-details')).toBeNull();
+    expect(view.getByText('Show feedback')).toBeTruthy();
+  });
+
+  test('renders inline corrected and better-version diffs when expanded', async () => {
+    const view = await renderExpandedCard();
 
     expect(view.getByTestId('card-original')).toHaveTextContent(ORIGINAL);
     expect(view.getByTestId('card-corrected-diff')).toBeTruthy();
@@ -121,9 +159,7 @@ describe('WritingSentenceReviewCard', () => {
       rewrite: 'The bustling stalls made yesterday’s visit memorable.',
       major_change: false,
     };
-    const view = await renderWithTheme(
-      <WritingSentenceReviewCard originalText={ORIGINAL} review={review} testID="card" />,
-    );
+    const view = await renderExpandedCard(review);
 
     expect(view.getByTestId('card-replacement')).toBeTruthy();
     expect(view.getByTestId('card-rewrite-removed')).toHaveTextContent(ORIGINAL);
@@ -149,18 +185,14 @@ describe('WritingSentenceReviewCard', () => {
       rewrite: 'I went to the market yesterday.',
       major_change: true,
     };
-    const view = await renderWithTheme(
-      <WritingSentenceReviewCard originalText={ORIGINAL} review={review} testID="card" />,
-    );
+    const view = await renderExpandedCard(review);
 
     expect(view.getByTestId('card-replacement')).toBeTruthy();
     expect(view.queryByTestId('card-rewrite-diff')).toBeNull();
   });
 
-  test('renders issues, vocabulary upgrades and all populated notes', async () => {
-    const view = await renderWithTheme(
-      <WritingSentenceReviewCard originalText={ORIGINAL} review={FULL_REVIEW} testID="card" />,
-    );
+  test('renders issues, vocabulary upgrades and all populated notes when expanded', async () => {
+    const view = await renderExpandedCard();
 
     expect(view.getByTestId('card-issue-0-type')).toHaveTextContent('Tense');
     expect(view.getByTestId('card-issue-0-change')).toHaveTextContent('go → went');
@@ -178,7 +210,7 @@ describe('WritingSentenceReviewCard', () => {
     expect(view.getByTestId('card-rewrite-reason')).toHaveTextContent(/concrete detail/);
   });
 
-  test('omits empty optional sections cleanly', async () => {
+  test('omits empty optional sections cleanly when expanded', async () => {
     const review: WritingSentenceReview = {
       index: 2,
       corrected: '',
@@ -191,13 +223,7 @@ describe('WritingSentenceReviewCard', () => {
       rewrite_reason: '',
       major_change: false,
     };
-    const view = await renderWithTheme(
-      <WritingSentenceReviewCard
-        originalText="Everything is clear."
-        review={review}
-        testID="card"
-      />,
-    );
+    const view = await renderExpandedCard(review);
 
     expect(view.queryByTestId('card-corrected')).toBeNull();
     expect(view.queryByTestId('card-rewrite')).toBeNull();
@@ -210,9 +236,7 @@ describe('WritingSentenceReviewCard', () => {
   });
 
   test('every rendered card text block is selectable', async () => {
-    const view = await renderWithTheme(
-      <WritingSentenceReviewCard originalText={ORIGINAL} review={FULL_REVIEW} testID="card" />,
-    );
+    const view = await renderExpandedCard();
 
     const selectableTextNodes = view.container.queryAll(
       node => node.props.selectable !== undefined,

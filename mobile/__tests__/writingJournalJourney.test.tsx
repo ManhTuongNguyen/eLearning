@@ -32,6 +32,7 @@ import * as providerRegistry from '../src/serverless/providerRegistry';
 import * as serverlessSettings from '../src/serverless/settings';
 import type { CompletionRequest, CompletionResult } from '../src/serverless/types';
 import * as writingPromptService from '../src/serverless/writingPrompt';
+import * as writingTopicService from '../src/serverless/writingTopic';
 import { ThemeProvider } from '../src/theme/ThemeContext';
 import { resetWritingReviewSession } from '../src/writing/reviewSession';
 import { openSqlJsDriver } from '../testing/sqlJsDriver';
@@ -77,11 +78,17 @@ jest.mock('../src/serverless/writingPrompt', () => ({
   generateDailyPrompt: jest.fn(),
 }));
 
+jest.mock('../src/serverless/writingTopic', () => ({
+  ...jest.requireActual('../src/serverless/writingTopic'),
+  generateWritingTopic: jest.fn(),
+}));
+
 const database = jest.mocked(require('../src/db/database'));
 const mockedStorage = jest.mocked(secureStorage);
 const mockedSettings = jest.mocked(serverlessSettings);
 const mockedRegistry = jest.mocked(providerRegistry);
 const mockedWritingPrompt = jest.mocked(writingPromptService);
+const mockedWritingTopic = jest.mocked(writingTopicService);
 const asyncStorage = AsyncStorage as jest.Mocked<typeof AsyncStorage> & {
   __resetAsyncStorageStore: () => void;
 };
@@ -98,6 +105,16 @@ const GENERATED_PROMPT = {
   rawText: '{"prompt":"Describe a memorable visit to a local market."}',
   model: 'prompt-model',
 };
+
+const GENERATED_TOPIC = {
+  title: 'A quiet library afternoon',
+  description: 'Describe the sounds around you.',
+  rawText: '{"title":"A quiet library afternoon","description":"Describe the sounds around you."}',
+  model: 'topic-model',
+};
+
+const TOPIC_ENTRY_TEXT =
+  'Today I finally told my manager about the deadline problem and we agreed on a plan.';
 
 const OVERALL = {
   estimated_level: 'B1',
@@ -196,6 +213,7 @@ beforeEach(async () => {
   mockedSettings.loadServerlessConfig.mockResolvedValue(CONFIG);
   mockedRegistry.createProviderClient.mockReturnValue({ complete } as never);
   mockedWritingPrompt.generateDailyPrompt.mockResolvedValue(GENERATED_PROMPT);
+  mockedWritingTopic.generateWritingTopic.mockResolvedValue(GENERATED_TOPIC);
 
   db = await openSqlJsDriver();
   database.__setDriver(db);
@@ -292,37 +310,107 @@ describe('Writing Journal final journey', () => {
     expect(screen.getByTestId('writing-entry-comparison')).toBeOnTheScreen();
     expect(complete).toHaveBeenCalledTimes(requestsBeforeRevisit);
 
-    // Topics: create, edit and delete through the real pushed screens.
+    // Topics: the ⋮ menu's custom option creates a topic together with its
+    // empty draft entry (which opens in the composer), the draft row's menu
+    // edits the topic, and the AI option gives a brand-new topic the same
+    // draft treatment with an "AI generated" badge.
     await fireEvent.press(screen.getByTestId('writing-entry-back'));
-    await fireEvent.press(await screen.findByTestId('writing-journal-topics'));
-    expect(await screen.findByTestId('writing-topics-screen')).toBeOnTheScreen();
-    await fireEvent.press(screen.getByTestId('writing-topics-new'));
-    await fireEvent.changeText(screen.getByTestId('writing-topic-title'), 'Work meetings');
+    await waitFor(() => expect(screen.getByTestId('writing-journal-screen')).toBeOnTheScreen());
+
+    await fireEvent.press(screen.getByTestId('writing-journal-actions'));
+    await fireEvent.press(screen.getByTestId('writing-journal-actions-menu-custom'));
+    expect(await screen.findByTestId('writing-topic-new-screen')).toBeOnTheScreen();
     await fireEvent.changeText(
-      screen.getByTestId('writing-topic-description'),
-      'Difficult conversations at work',
+      screen.getByTestId('writing-topic-situation'),
+      'Work meetings: Difficult conversations at work',
     );
-    await fireEvent.changeText(
-      screen.getByTestId('writing-topic-extra-prompt'),
-      'Practise diplomatic language.',
-    );
+    const promptRequestsBeforeTopic = mockedWritingPrompt.generateDailyPrompt.mock.calls.length;
     await fireEvent.press(screen.getByTestId('writing-topic-save'));
+
+    // Saving a new topic opens the composer on the topic's empty draft.
+    expect(await screen.findByTestId('writing-compose-screen')).toBeOnTheScreen();
+    expect(await screen.findByTestId('writing-prompt-text')).toHaveTextContent(
+      'Work meetings: Difficult conversations at work',
+    );
+    expect(mockedWritingPrompt.generateDailyPrompt).toHaveBeenCalledTimes(
+      promptRequestsBeforeTopic,
+    );
     const [topic] = await listWritingTopics(db);
-    await waitFor(() => expect(screen.getByTestId(`writing-topic-${topic.id}`)).toBeOnTheScreen());
 
-    await fireEvent.press(screen.getByTestId(`writing-topic-${topic.id}`));
+    await fireEvent.press(screen.getByTestId('writing-compose-back'));
+    await waitFor(() => expect(screen.getByTestId('writing-journal-screen')).toBeOnTheScreen());
+    const topicDraft = (await listWritingEntries(db)).find(entry => entry.topic_id === topic.id);
+    expect(topicDraft).toMatchObject({ status: 'draft', content: '', prompt_source: 'topic' });
+    await waitFor(() =>
+      expect(screen.getByTestId(`writing-entry-${topicDraft?.id ?? 0}`)).toBeOnTheScreen(),
+    );
+
+    // The draft row's menu edits the topic; the untouched draft follows along.
+    await fireEvent.press(screen.getByTestId(`writing-journal-entry-menu-${topicDraft?.id ?? 0}`));
+    await fireEvent.press(screen.getByTestId('writing-journal-row-menu-edit'));
     await waitFor(() => {
-      expect(screen.getByTestId('writing-topic-title').props.value).toBe('Work meetings');
+      expect(screen.getByTestId('writing-topic-situation').props.value).toBe(
+        'Work meetings: Difficult conversations at work',
+      );
     });
-    await fireEvent.changeText(screen.getByTestId('writing-topic-title'), 'Team meetings');
+    await fireEvent.changeText(
+      screen.getByTestId('writing-topic-situation'),
+      'Team meetings: A difficult conversation',
+    );
     await fireEvent.press(screen.getByTestId('writing-topic-save'));
-    await waitFor(() => expect(screen.getByText('Team meetings')).toBeOnTheScreen());
+    await waitFor(() =>
+      expect(screen.getByText('Team meetings: A difficult conversation')).toBeOnTheScreen(),
+    );
 
-    await fireEvent.press(screen.getByTestId(`writing-topic-menu-${topic.id}`));
-    await fireEvent.press(screen.getByTestId('writing-topic-row-menu-delete'));
-    await fireEvent.press(screen.getByTestId('writing-topic-delete-confirm'));
-    await waitFor(() => expect(screen.getByTestId('writing-topics-empty')).toBeOnTheScreen());
-    expect(await listWritingTopics(db)).toEqual([]);
+    // Writing from the draft turns it into a normal entry linked to the topic.
+    await fireEvent.press(screen.getByTestId(`writing-entry-${topicDraft?.id ?? 0}`));
+    expect(await screen.findByTestId('writing-compose-screen')).toBeOnTheScreen();
+    await fireEvent.changeText(screen.getByTestId('writing-content'), TOPIC_ENTRY_TEXT);
+    await fireEvent.press(screen.getByTestId('writing-finish'));
+    await waitFor(() => expect(screen.getByTestId('writing-journal-screen')).toBeOnTheScreen());
+    const topicEntry = await getWritingEntryById(db, topicDraft?.id ?? 0);
+    expect(topicEntry).toMatchObject({ status: 'submitted', prompt_source: 'topic' });
+    await waitFor(() =>
+      expect(screen.getByTestId(`writing-entry-${topicDraft?.id ?? 0}`)).toBeOnTheScreen(),
+    );
+    expect(
+      screen.getByTestId(`writing-journal-entry-menu-${topicDraft?.id ?? 0}`),
+    ).toBeOnTheScreen();
+
+    // Let AI choose: one request invents a fresh topic and opens the composer
+    // on its draft.
+    const topicRequestsBefore = mockedWritingTopic.generateWritingTopic.mock.calls.length;
+    await fireEvent.press(screen.getByTestId('writing-journal-actions'));
+    await fireEvent.press(screen.getByTestId('writing-journal-actions-menu-ai'));
+    expect(await screen.findByTestId('writing-compose-screen')).toBeOnTheScreen();
+    expect(await screen.findByTestId('writing-prompt-text')).toHaveTextContent(
+      'A quiet library afternoon',
+    );
+    expect(mockedWritingTopic.generateWritingTopic).toHaveBeenCalledTimes(topicRequestsBefore + 1);
+    await fireEvent.press(screen.getByTestId('writing-compose-back'));
+    await waitFor(() => expect(screen.getByTestId('writing-journal-screen')).toBeOnTheScreen());
+    const topicsAfterAi = await listWritingTopics(db);
+    expect(topicsAfterAi).toHaveLength(2);
+    const aiTopic = topicsAfterAi.find(
+      candidate => candidate.title === 'A quiet library afternoon',
+    );
+    expect(aiTopic).toMatchObject({ source: 'ai' });
+    const aiDraft = (await listWritingEntries(db)).find(entry => entry.topic_id === aiTopic?.id);
+    await waitFor(() =>
+      expect(screen.getByTestId(`writing-entry-${aiDraft?.id ?? 0}`)).toBeOnTheScreen(),
+    );
+    expect(screen.getByTestId(`writing-journal-topic-badge-${aiDraft?.id ?? 0}`)).toBeOnTheScreen();
+
+    // Deleting a topic removes it together with the entries written from it;
+    // an AI topic's menu is delete-only.
+    await fireEvent.press(screen.getByTestId(`writing-journal-entry-menu-${aiDraft?.id ?? 0}`));
+    expect(screen.queryByTestId('writing-journal-row-menu-edit')).toBeNull();
+    await fireEvent.press(screen.getByTestId('writing-journal-row-menu-delete'));
+    await fireEvent.press(screen.getByTestId('writing-journal-topic-delete-confirm'));
+    await waitFor(async () => {
+      expect(await listWritingTopics(db)).toHaveLength(1);
+    });
+    expect((await listWritingEntries(db)).find(entry => entry.id === aiDraft?.id)).toBeUndefined();
 
     // The clear-data operation removes every remaining writing row.
     await clearServerlessLocalData(() => Promise.resolve(db));
@@ -346,6 +434,7 @@ describe('Writing Journal final journey', () => {
     expect(screen.queryByTestId('home-open-writing')).toBeNull();
     expect(database.getLocalDatabase).not.toHaveBeenCalled();
     expect(mockedWritingPrompt.generateDailyPrompt).not.toHaveBeenCalled();
+    expect(mockedWritingTopic.generateWritingTopic).not.toHaveBeenCalled();
     expect(complete).not.toHaveBeenCalled();
   });
 });

@@ -12,7 +12,7 @@
  * is ever rendered, logged or persisted by this screen.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { ConfirmModal } from '../components/ConfirmModal';
 import {
@@ -117,6 +117,10 @@ export function createWritingEntryStyles(c: ThemeColors) {
       fontSize: 16,
       lineHeight: 24,
       color: c.textPrimary,
+    },
+    // Long entries scroll inside the card instead of pushing the review down.
+    bodyScroll: {
+      maxHeight: 160,
     },
     metaRow: {
       flexDirection: 'row',
@@ -300,6 +304,32 @@ export function WritingEntryScreen({ navigation, route }: WritingEntryScreenProp
     }
   }, [entryId]);
 
+  /**
+   * Re-read persisted results without the loading spinner. Called when a run
+   * finishes so the screen always ends up matching the database, even if a
+   * live event was missed while other state updates were in flight.
+   */
+  const syncPersistedResults = useCallback(async () => {
+    try {
+      const db = await getLocalDatabase();
+      const snapshot = await loadWritingReviewSnapshot(db, entryId);
+      if (!snapshot || !mountedRef.current) {
+        return;
+      }
+      setEntry(snapshot.entry);
+      entryContentRef.current = snapshot.entry.content;
+      setReviewSentences(
+        snapshot.sentenceReviews.map(record => ({
+          originalText: record.original_text,
+          review: record.review_json,
+        })),
+      );
+      setOverall(snapshot.overallReview?.review_json ?? null);
+    } catch {
+      // Live events already painted the state; a sync failure is non-fatal.
+    }
+  }, [entryId]);
+
   // biome-ignore lint/correctness/useExhaustiveDependencies: reloadKey is an intentional reload trigger
   useEffect(() => {
     if (!serverlessMode) {
@@ -362,6 +392,9 @@ export function WritingEntryScreen({ navigation, route }: WritingEntryScreenProp
               setEntry(current =>
                 current ? { ...current, status: 'reviewed', error_message: null } : current,
               );
+              // Persisted state is authoritative: re-read it so the overall
+              // review and every stored section show up immediately.
+              void syncPersistedResults();
               break;
             case 'failed':
               setRunError(event.message);
@@ -389,7 +422,7 @@ export function WritingEntryScreen({ navigation, route }: WritingEntryScreenProp
         setStarting(false);
       }
     }
-  }, [entryId, requestCount, running, starting]);
+  }, [entryId, requestCount, running, starting, syncPersistedResults]);
 
   // Resume / start-on-confirmation rule once the entry is loaded. A confirmed
   // entry is `reviewing` (or `failed` after a failed run); a never-confirmed
@@ -481,6 +514,7 @@ export function WritingEntryScreen({ navigation, route }: WritingEntryScreenProp
   const showProgress = running || entry.status === 'reviewing';
   const canReview = entry.status === 'submitted' && !running && !starting;
   const canRetry = entry.status === 'failed' && !running && !starting;
+  const sectionsComplete = progress !== null && progress.completed >= progress.total;
   return (
     <Screen style={styles.container} testID="writing-entry-screen">
       <ScreenTitleBar
@@ -491,7 +525,7 @@ export function WritingEntryScreen({ navigation, route }: WritingEntryScreenProp
 
       <ScreenScrollView contentContainerStyle={styles.scrollContent}>
         <View style={styles.card}>
-          <SelectableText style={styles.label}>Prompt</SelectableText>
+          <SelectableText style={styles.label}>Situation</SelectableText>
           <SelectableText style={styles.promptText} testID="writing-entry-prompt">
             {entry.prompt_text || 'No prompt'}
           </SelectableText>
@@ -512,9 +546,14 @@ export function WritingEntryScreen({ navigation, route }: WritingEntryScreenProp
 
         <View style={styles.card}>
           <SelectableText style={styles.label}>Your writing</SelectableText>
-          <SelectableText style={styles.bodyText} testID="writing-entry-content">
-            {entry.content}
-          </SelectableText>
+          <ScrollView
+            nestedScrollEnabled
+            style={styles.bodyScroll}
+            testID="writing-entry-content-scroll">
+            <SelectableText style={styles.bodyText} testID="writing-entry-content">
+              {entry.content}
+            </SelectableText>
+          </ScrollView>
         </View>
 
         {showProgress ? (
@@ -542,10 +581,12 @@ export function WritingEntryScreen({ navigation, route }: WritingEntryScreenProp
                 ]}
               />
             </View>
-            <SelectableText style={styles.guidance}>
-              Each section is reviewed in its own request. Results appear here as soon as they
-              arrive.
-            </SelectableText>
+            {completed === 0 && reviewSentences.length === 0 ? (
+              <SelectableText style={styles.guidance} testID="writing-entry-progress-guidance">
+                Each section is reviewed in its own request. Results appear here as soon as they
+                arrive.
+              </SelectableText>
+            ) : null}
           </View>
         ) : null}
 
@@ -610,6 +651,21 @@ export function WritingEntryScreen({ navigation, route }: WritingEntryScreenProp
           </Pressable>
         ) : null}
 
+        {overall === null && (showProgress || entry.status === 'failed') ? (
+          <View style={styles.card} testID="writing-entry-overall-placeholder">
+            <SelectableText style={styles.label}>Overall review</SelectableText>
+            <SelectableText style={styles.guidance} testID="writing-entry-overall-placeholder-text">
+              {sectionsComplete
+                ? 'Every section is reviewed. Writing the overall review…'
+                : 'The overall review will appear here once every section has been reviewed.'}
+            </SelectableText>
+          </View>
+        ) : null}
+
+        {overall !== null ? (
+          <WritingOverallReview review={overall} testID="writing-entry-overall" />
+        ) : null}
+
         {reviewSentences.length > 0 ? <WritingEntryComparison sentences={reviewSentences} /> : null}
 
         {reviewSentences.length > 0 ? (
@@ -624,19 +680,6 @@ export function WritingEntryScreen({ navigation, route }: WritingEntryScreenProp
               />
             ))}
           </View>
-        ) : null}
-
-        {overall === null && (showProgress || entry.status === 'failed') ? (
-          <View style={styles.card} testID="writing-entry-overall-placeholder">
-            <SelectableText style={styles.label}>Overall review</SelectableText>
-            <SelectableText style={styles.guidance}>
-              The overall review will appear here once every section has been reviewed.
-            </SelectableText>
-          </View>
-        ) : null}
-
-        {overall !== null ? (
-          <WritingOverallReview review={overall} testID="writing-entry-overall" />
         ) : null}
       </ScreenScrollView>
 

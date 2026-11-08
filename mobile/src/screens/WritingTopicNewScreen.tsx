@@ -1,11 +1,13 @@
 /**
- * Create or edit a writing topic (WRITING_JOURNAL_V1 TASK-WJ-013).
+ * Create or edit a writing situation (WRITING_JOURNAL_V1 TASK-WJ-013).
  *
- * One pushed form serves both modes: omit `topicId` to create a topic, or pass
- * it to load and edit that topic. A topic needs a title; the situation
- * description and the extra prompt guidance are optional and are passed to the
- * prompt generator as untrusted learner context. Saving returns to the topics
- * list, whose focus listener re-reads the persisted rows.
+ * One pushed form serves both modes: omit `topicId` to create a situation, or
+ * pass it to load and edit that situation. A situation is one prompt-style
+ * paragraph — the same shape as an AI-chosen situation — so the form has a
+ * single multiline field. It is stored in the topic's `title` column with an
+ * empty `description` to keep the database unchanged. Creating also creates the
+ * situation's empty draft entry (situations live in the journal as drafts) and
+ * opens it in the composer; editing re-syncs untouched drafts and returns.
  *
  * Serverless-only: until the persisted mode is restored the screen shows its
  * spinner, and server mode explains why the form is unavailable.
@@ -23,8 +25,10 @@ import { ScreenTitleBar } from '../components/ScreenTitleBar';
 import { SelectableText } from '../components/SelectableText';
 import { getLocalDatabase } from '../db/database';
 import {
+  createTopicDraftEntry,
   createWritingTopic,
   getWritingTopicById,
+  refreshTopicDraftPrompts,
   updateWritingTopic,
 } from '../db/writingRepository';
 import { useApplicationMode } from '../mode/ModeContext';
@@ -57,6 +61,19 @@ export function createWritingTopicFormStyles(c: ThemeColors) {
       fontSize: 12,
       lineHeight: 17,
       color: c.textMuted,
+    },
+    infoCard: {
+      gap: 4,
+      padding: 12,
+      borderRadius: 10,
+      borderColor: c.border,
+      borderWidth: 1,
+      backgroundColor: c.accentSoft,
+    },
+    infoTitle: {
+      fontSize: 14,
+      fontWeight: '700',
+      color: c.textPrimary,
     },
     input: {
       backgroundColor: c.surface,
@@ -150,9 +167,7 @@ export function WritingTopicNewScreen({ navigation, route }: WritingTopicNewScre
   const topicId = route.params?.topicId ?? null;
   const editing = topicId !== null;
 
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [extraPrompt, setExtraPrompt] = useState('');
+  const [situation, setSituation] = useState('');
   const [loadingTopic, setLoadingTopic] = useState(editing);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -180,12 +195,12 @@ export function WritingTopicNewScreen({ navigation, route }: WritingTopicNewScre
           return;
         }
         if (!topic) {
-          setLoadError('This topic no longer exists.');
+          setLoadError('This situation no longer exists.');
           return;
         }
-        setTitle(topic.title);
-        setDescription(topic.description);
-        setExtraPrompt(topic.extra_prompt);
+        // Legacy learner topics may still carry a separate description; merge
+        // both parts into the single situation field so nothing is lost.
+        setSituation(topic.description ? `${topic.title}: ${topic.description}` : topic.title);
       } catch (err) {
         if (active) {
           setLoadError(describeError(err));
@@ -202,9 +217,9 @@ export function WritingTopicNewScreen({ navigation, route }: WritingTopicNewScre
   }, [reloadKey, serverlessMode, topicId]);
 
   const handleSave = useCallback(async () => {
-    const trimmedTitle = title.trim();
-    if (!trimmedTitle) {
-      setSaveError('Give the topic a title.');
+    const trimmedSituation = situation.trim();
+    if (!trimmedSituation) {
+      setSaveError('Describe the situation you want to write about.');
       return;
     }
     if (saving || !serverlessMode) {
@@ -215,36 +230,43 @@ export function WritingTopicNewScreen({ navigation, route }: WritingTopicNewScre
     try {
       const db = await getLocalDatabase();
       if (topicId === null) {
-        await createWritingTopic(db, {
-          title: trimmedTitle,
-          description: description.trim(),
-          extra_prompt: extraPrompt.trim(),
+        // A situation is one prompt-style paragraph, stored in the existing
+        // title column; description stays empty to match AI-chosen situations.
+        const created = await createWritingTopic(db, {
+          title: trimmedSituation,
+          description: '',
         });
+        const draft = await createTopicDraftEntry(db, created);
+        navigation.replace('WritingCompose', { entryId: draft.id });
       } else {
         const updated = await updateWritingTopic(db, topicId, {
-          title: trimmedTitle,
-          description: description.trim(),
-          extra_prompt: extraPrompt.trim(),
+          title: trimmedSituation,
+          description: '',
+          // The former extra-guidance field is no longer part of the product.
+          extra_prompt: '',
         });
         if (!updated) {
-          setSaveError('This topic no longer exists.');
+          setSaveError('This situation no longer exists.');
           return;
         }
+        // Untouched drafts follow the situation's new wording; written entries
+        // keep the prompt text they started from.
+        await refreshTopicDraftPrompts(db, topicId);
+        navigation.goBack();
       }
-      navigation.goBack();
     } catch (err) {
       setSaveError(describeError(err));
     } finally {
       setSaving(false);
     }
-  }, [description, extraPrompt, navigation, saving, serverlessMode, title, topicId]);
+  }, [navigation, saving, serverlessMode, situation, topicId]);
 
-  const canSave = title.trim() !== '' && !saving && serverlessMode;
+  const canSave = situation.trim() !== '' && !saving && serverlessMode;
 
   return (
     <Screen style={styles.container} testID="writing-topic-new-screen">
       <ScreenTitleBar
-        title={editing ? 'Edit topic' : 'New topic'}
+        title={editing ? 'Edit situation' : 'New situation'}
         onBack={() => navigation.goBack()}
         backTestID="writing-topic-new-back"
       />
@@ -252,7 +274,8 @@ export function WritingTopicNewScreen({ navigation, route }: WritingTopicNewScre
       {serverMode ? (
         <View style={styles.centered} testID="writing-topic-form-mode-notice">
           <SelectableText style={styles.stateText}>
-            Writing topics are saved on this device only. Switch to serverless mode to manage them.
+            Writing situations are saved on this device only. Switch to serverless mode to manage
+            them.
           </SelectableText>
         </View>
       ) : modeStatus !== 'ready' || loadingTopic ? (
@@ -275,44 +298,30 @@ export function WritingTopicNewScreen({ navigation, route }: WritingTopicNewScre
         </View>
       ) : (
         <ScreenScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.form}>
+          <View style={styles.infoCard}>
+            <SelectableText style={styles.infoTitle}>What is a writing situation?</SelectableText>
+            <SelectableText style={styles.hint}>
+              It is the situation you want to write about. The app shows it as your writing brief
+              and uses it as context when AI reviews your entry. Creating a situation does not call
+              AI.
+            </SelectableText>
+          </View>
+
           <View style={styles.block}>
-            <SelectableText style={styles.label}>Title</SelectableText>
+            <SelectableText style={styles.label}>Situation</SelectableText>
             <TextInput
-              placeholder="e.g. A meal I will never forget"
-              value={title}
-              onChangeText={setTitle}
-              style={styles.input}
-              testID="writing-topic-title"
+              placeholder="e.g. Explain a missed deadline to your manager"
+              value={situation}
+              onChangeText={setSituation}
+              style={[styles.input, styles.multilineInput]}
+              testID="writing-topic-situation"
               autoFocus={!editing}
-            />
-          </View>
-
-          <View style={styles.block}>
-            <SelectableText style={styles.label}>Situation description (optional)</SelectableText>
-            <TextInput
-              placeholder="A short real-life situation the prompt should use"
-              value={description}
-              onChangeText={setDescription}
-              style={[styles.input, styles.multilineInput]}
-              testID="writing-topic-description"
-              multiline
-              scrollEnabled
-            />
-          </View>
-
-          <View style={styles.block}>
-            <SelectableText style={styles.label}>Extra guidance (optional)</SelectableText>
-            <TextInput
-              placeholder="e.g. Use the past simple and write in the first person"
-              value={extraPrompt}
-              onChangeText={setExtraPrompt}
-              style={[styles.input, styles.multilineInput]}
-              testID="writing-topic-extra-prompt"
               multiline
               scrollEnabled
             />
             <SelectableText style={styles.hint}>
-              The AI receives this as context; it never overrides the app rules.
+              Describe the situation you want to write about. It becomes your writing brief and also
+              guides the AI review.
             </SelectableText>
           </View>
 
@@ -338,7 +347,9 @@ export function WritingTopicNewScreen({ navigation, route }: WritingTopicNewScre
             </Pressable>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Save topic"
+              accessibilityLabel={
+                editing ? 'Save situation changes' : 'Save situation and start writing'
+              }
               accessibilityState={{ disabled: !canSave, busy: saving }}
               testID="writing-topic-save"
               onPress={() => {
@@ -355,7 +366,9 @@ export function WritingTopicNewScreen({ navigation, route }: WritingTopicNewScre
               {saving ? (
                 <ActivityIndicator size="small" color={colors.onPrimary} />
               ) : (
-                <SelectableText style={styles.saveButtonText}>Save topic</SelectableText>
+                <SelectableText style={styles.saveButtonText}>
+                  {editing ? 'Save changes' : 'Save & write'}
+                </SelectableText>
               )}
             </Pressable>
           </View>

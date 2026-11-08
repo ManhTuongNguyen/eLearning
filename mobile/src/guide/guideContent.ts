@@ -191,13 +191,13 @@ export const guideEntries: Record<GuideId, GuideEntry> = {
     summary:
       'Build a daily writing habit, save drafts locally and get sentence-by-sentence AI feedback.',
     intro:
-      'The Writing journal keeps every entry on this device. Start from a fresh daily prompt or one of your own ' +
-      'topics, write at your pace, then choose whether to finish without AI or confirm a full review. The review ' +
+      'The Writing journal keeps every entry on this device. Start from a fresh daily situation, one ' +
+      'of your own situations or one the AI invents for you, write at your pace, then choose whether to finish without AI or confirm a full review. The review ' +
       'preserves your original wording and stores the corrected sentences, stronger rewrites, overall CEFR ' +
       'estimate and comparison view so revisiting an entry never costs another request.',
     steps: [
       'Open Writing journal from Home. History appears first; tap Write today to open the composer.',
-      'Keep Daily prompt (AI), or choose one of your writing topics. You can create topics with a title, situation description and optional extra prompt from the Topics screen.',
+      'Or open the ⋮ menu to pick another focus: Write about your own situation opens a short form for the situation you want to write about, and Let AI choose a situation invents a brand-new one. Each situation lands in the journal as an empty draft — tap it to start writing. Its ⋮ menu edits your own situations or deletes any of them (deleting also removes the entries written from it); AI-chosen situations show an "AI generated" badge and cannot be edited.',
       'Write your entry. The 50–200 word range is gentle guidance, not a limit; your draft auto-saves locally every five seconds and whenever you leave the screen.',
       'Tap Save draft to continue later, or Finish to submit without any AI request.',
       'Tap Review with AI and read the estimated request count. Nothing starts until you confirm.',
@@ -205,12 +205,22 @@ export const guideEntries: Record<GuideId, GuideEntry> = {
       'Open any past entry from history to read its stored feedback again without calling the AI.',
     ],
     aiIntro:
-      'Prompt generation is one request when needed; a confirmed review uses one request per sentence block plus one overall request.',
+      'The daily situation and an AI-chosen situation are one request each when generated; custom situations are local. A confirmed review uses one request per sentence block plus one overall request.',
     aiUsage: [
       {
-        action: 'Generate the daily or topic prompt',
+        action: 'Generate the daily situation',
         requests: '1 request when generated',
-        note: "Today's daily prompt is cached on-device; reopening it makes no request. Topic prompts are generated when selected.",
+        note: "Today's situation is cached on-device; reopening it makes no request.",
+      },
+      {
+        action: 'Create a custom situation',
+        requests: 'No AI requests',
+        note: 'The saved situation becomes the writing brief and later review context.',
+      },
+      {
+        action: 'Let AI choose a situation',
+        requests: '1 request',
+        note: 'Always invents a brand-new situation; your past situations are never sent as context.',
       },
       {
         action: 'Save a draft or Finish',
@@ -234,10 +244,10 @@ export const guideEntries: Record<GuideId, GuideEntry> = {
       },
     ],
     promptTips: [
-      'Your learning-profile CEFR level shapes the daily/topic prompt and every feedback request.',
-      'A topic title and situation description tell the prompt generator what real-life context you want to practise.',
-      'The optional extra prompt gives additional guidance, but learner context is treated as untrusted data and cannot override the app rules.',
-      'Recent prompts are included so a newly generated daily prompt avoids repeating the same situation.',
+      'Your learning-profile CEFR level shapes the daily/custom situation and every feedback request.',
+      'The situation you write in the form tells the AI what real-life context you want to practise.',
+      'The same situation is passed as context when your writing is reviewed.',
+      'Recent entries are included so a newly generated daily situation avoids repeating the same setting.',
     ],
     tips: [
       'Your original entry is immutable after submission; corrected and rewritten versions are stored separately for comparison.',

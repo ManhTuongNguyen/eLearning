@@ -297,6 +297,17 @@ describe('WritingEntryScreen — review confirmation', () => {
     );
     expect(view.getByTestId('writing-entry-overall-level')).toHaveTextContent('B1');
     expect(view.queryByTestId('writing-entry-review')).toBeNull();
+
+    // The overall review (and its notes) render above the sentence cards.
+    const orderedNodes = view.container.queryAll(() => true, { includeSelf: true });
+    const overallPosition = orderedNodes.findIndex(
+      node => node.props.testID === 'writing-entry-overall',
+    );
+    const reviewsPosition = orderedNodes.findIndex(
+      node => node.props.testID === 'writing-entry-reviews',
+    );
+    expect(overallPosition).toBeGreaterThan(-1);
+    expect(reviewsPosition).toBeGreaterThan(overallPosition);
   });
 
   test('an unconfigured provider explains the setup and starts no job', async () => {
@@ -463,6 +474,11 @@ describe('WritingEntryScreen — progress states', () => {
       now: 1,
     });
     expect(view.getByTestId('writing-entry-overall-placeholder')).toBeTruthy();
+    expect(view.getByTestId('writing-entry-overall-placeholder-text')).toHaveTextContent(
+      'The overall review will appear here once every section has been reviewed.',
+    );
+    // Progress already reports 1 of 2, so the explanatory line is gone.
+    expect(view.queryByTestId('writing-entry-progress-guidance')).toBeNull();
     expect(view.queryByTestId('writing-entry-overall')).toBeNull();
     expect(view.queryByTestId('writing-entry-review-5')).toBeNull();
 

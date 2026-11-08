@@ -64,8 +64,8 @@ describe('sentence schema (TASK-SENT-003, TASK-SENT-015)', () => {
     const db = await openSqlJsDriver();
     await migrateDatabase(db);
 
-    expect(SCHEMA_VERSION).toBe(13);
-    expect(await userVersion(db)).toBe(13);
+    expect(SCHEMA_VERSION).toBe(14);
+    expect(await userVersion(db)).toBe(14);
 
     const tables = await schemaNames(db, 'table');
     expect(tables).toEqual(

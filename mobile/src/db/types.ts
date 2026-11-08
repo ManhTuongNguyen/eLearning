@@ -773,7 +773,10 @@ export interface WritingOverallReview {
   suggested_prompts: string[];
 }
 
-/** A learner-created writing topic/situation. */
+/** Where a writing topic came from: the learner's form or an AI generation. */
+export type WritingTopicSource = 'learner' | 'ai';
+
+/** A learner-created or AI-chosen writing topic/situation. */
 export interface WritingTopicRecord {
   id: number;
   title: string;
@@ -781,6 +784,8 @@ export interface WritingTopicRecord {
   extra_prompt: string;
   /** Reserved for a future seeded topic; never true for learner topics. */
   is_system: boolean;
+  /** `ai` topics show a badge in the journal and cannot be edited, only deleted. */
+  source: WritingTopicSource;
   created_at: string;
   updated_at: string;
 }
@@ -866,6 +871,8 @@ export interface NewWritingTopic {
   title: string;
   description?: string;
   extra_prompt?: string;
+  /** `learner` (form) by default; `ai` marks AI-chosen topics. */
+  source?: WritingTopicSource;
 }
 
 /** Attributes accepted when creating a writing entry; omitted fields default. */

@@ -1,16 +1,22 @@
 /**
- * Writing topic form tests (TASK-WJ-013).
+ * Writing situation form tests (TASK-WJ-013, updated by the situations-flow rework).
  *
- * One pushed form creates and edits topics. These pin the required title, the
- * persisted description/extra prompt, edit prefill, save failures and the
- * serverless-only gating. The database is the real in-memory sql.js driver.
+ * One pushed form creates and edits situations from a single prompt-style field.
+ * These pin the required situation, the create-then-write hand-off (the
+ * situation gets an empty draft entry and the composer opens on it), the draft
+ * prompt re-sync on edit, edit prefill, save failures and the serverless-only
+ * gating. The database is the real in-memory sql.js driver.
  */
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import type { SqlDriver } from '../src/db/driver';
 import { migrateDatabase } from '../src/db/migrations';
 import {
+  createTopicDraftEntry,
+  createWritingEntry,
   createWritingTopic,
+  getWritingEntryById,
   getWritingTopicById,
+  listWritingEntries,
   listWritingTopics,
 } from '../src/db/writingRepository';
 import { ModeProvider } from '../src/mode/ModeContext';
@@ -41,13 +47,14 @@ const database = jest.mocked(require('../src/db/database'));
 
 const goBack = jest.fn();
 const navigate = jest.fn();
+const replace = jest.fn();
 
 function screenProps(topicId?: number): WritingTopicNewScreenProps {
   return {
     navigation: {
       navigate,
       goBack,
-      replace: jest.fn(),
+      replace,
       popToTop: jest.fn(),
       addListener: jest.fn(() => () => {}),
     },
@@ -89,6 +96,7 @@ beforeEach(async () => {
   jest.clearAllMocks();
   goBack.mockReset();
   navigate.mockReset();
+  replace.mockReset();
   await openDatabase();
 });
 
@@ -108,49 +116,62 @@ describe('WritingTopicNewScreen — mode gating', () => {
 });
 
 describe('WritingTopicNewScreen — create', () => {
-  test('requires a title before saving', async () => {
+  test('requires a situation before saving', async () => {
     const view = await renderForm();
 
     expect(view.getByTestId('writing-topic-save')).toBeDisabled();
 
-    await fireEvent.changeText(view.getByTestId('writing-topic-title'), '   ');
+    await fireEvent.changeText(view.getByTestId('writing-topic-situation'), '   ');
     expect(view.getByTestId('writing-topic-save')).toBeDisabled();
 
-    await fireEvent.changeText(view.getByTestId('writing-topic-title'), 'Morning routines');
+    await fireEvent.changeText(
+      view.getByTestId('writing-topic-situation'),
+      'Describe a morning routine.',
+    );
     expect(view.getByTestId('writing-topic-save')).not.toBeDisabled();
   });
 
-  test('persists title, description and extra prompt, then returns to the list', async () => {
+  test('persists the situation, then opens its draft in the composer', async () => {
     const view = await renderForm();
 
-    await fireEvent.changeText(view.getByTestId('writing-topic-title'), '  Morning routines  ');
     await fireEvent.changeText(
-      view.getByTestId('writing-topic-description'),
-      'Describe how your day starts.',
-    );
-    await fireEvent.changeText(
-      view.getByTestId('writing-topic-extra-prompt'),
-      'Use the present simple.',
+      view.getByTestId('writing-topic-situation'),
+      '  Morning routines: Describe how your day starts.  ',
     );
     await fireEvent.press(view.getByTestId('writing-topic-save'));
 
     await waitFor(() => {
-      expect(goBack).toHaveBeenCalledTimes(1);
+      expect(replace).toHaveBeenCalledTimes(1);
     });
 
     const topics = await listWritingTopics(db);
     expect(topics).toHaveLength(1);
     expect(topics[0]).toMatchObject({
-      title: 'Morning routines',
-      description: 'Describe how your day starts.',
-      extra_prompt: 'Use the present simple.',
+      title: 'Morning routines: Describe how your day starts.',
+      description: '',
       is_system: false,
+      source: 'learner',
     });
+    // The situation starts as an empty draft entry in the journal list.
+    const entries = await listWritingEntries(db);
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({
+      topic_id: topics[0].id,
+      prompt_source: 'topic',
+      status: 'draft',
+      content: '',
+      prompt_text: 'Morning routines: Describe how your day starts.',
+    });
+    expect(replace).toHaveBeenCalledWith('WritingCompose', { entryId: entries[0].id });
+    expect(goBack).not.toHaveBeenCalled();
   });
 
   test('a save failure keeps the form and shows the error', async () => {
     const view = await renderForm();
-    await fireEvent.changeText(view.getByTestId('writing-topic-title'), 'Morning routines');
+    await fireEvent.changeText(
+      view.getByTestId('writing-topic-situation'),
+      'Describe a morning routine.',
+    );
     database.getLocalDatabase.mockRejectedValueOnce(new Error('disk full'));
 
     await fireEvent.press(view.getByTestId('writing-topic-save'));
@@ -160,52 +181,73 @@ describe('WritingTopicNewScreen — create', () => {
     });
     expect(goBack).not.toHaveBeenCalled();
     expect(await listWritingTopics(db)).toEqual([]);
-    expect(view.getByTestId('writing-topic-title').props.value).toBe('Morning routines');
+    expect(view.getByTestId('writing-topic-situation').props.value).toBe(
+      'Describe a morning routine.',
+    );
   });
 });
 
 describe('WritingTopicNewScreen — edit', () => {
-  test('prefills the existing topic and updates every field', async () => {
+  test('prefills the existing situation, updates it and re-syncs untouched drafts', async () => {
     const topic = await createWritingTopic(db, {
       title: 'Morning routines',
       description: 'Describe how your day starts.',
       extra_prompt: 'Use the present simple.',
     });
+    const draft = await createTopicDraftEntry(db, topic);
+    // A draft the learner already wrote into keeps its original prompt text.
+    const written = await createWritingEntry(db, {
+      topic_id: topic.id,
+      prompt_text: 'Morning routines: Describe how your day starts.',
+      prompt_source: 'topic',
+      content: 'I wake up at seven.',
+      word_count: 5,
+      status: 'submitted',
+    });
 
     const view = await renderForm(topic.id);
 
+    // A legacy title + description pair is merged into the single situation.
     await waitFor(() => {
-      expect(view.getByTestId('writing-topic-title').props.value).toBe('Morning routines');
+      expect(view.getByTestId('writing-topic-situation').props.value).toBe(
+        'Morning routines: Describe how your day starts.',
+      );
     });
-    expect(view.getByText('Edit topic')).toBeTruthy();
-    expect(view.getByTestId('writing-topic-description').props.value).toBe(
-      'Describe how your day starts.',
-    );
-    expect(view.getByTestId('writing-topic-extra-prompt').props.value).toBe(
-      'Use the present simple.',
-    );
+    expect(view.getByText('Edit situation')).toBeTruthy();
 
-    await fireEvent.changeText(view.getByTestId('writing-topic-title'), 'Evening routines');
-    await fireEvent.changeText(view.getByTestId('writing-topic-description'), 'Wind down.');
-    await fireEvent.changeText(view.getByTestId('writing-topic-extra-prompt'), 'Use past tense.');
+    await fireEvent.changeText(
+      view.getByTestId('writing-topic-situation'),
+      'Evening routines: Wind down.',
+    );
     await fireEvent.press(view.getByTestId('writing-topic-save'));
 
     await waitFor(() => {
       expect(goBack).toHaveBeenCalledTimes(1);
     });
+    // The situation is stored in title; description and the retired
+    // extra-guidance field are cleared on save.
     expect(await getWritingTopicById(db, topic.id)).toMatchObject({
-      title: 'Evening routines',
-      description: 'Wind down.',
-      extra_prompt: 'Use past tense.',
+      title: 'Evening routines: Wind down.',
+      description: '',
+      extra_prompt: '',
     });
+    // The untouched draft follows the situation's new wording…
+    expect(await getWritingEntryById(db, draft.id)).toMatchObject({
+      prompt_text: 'Evening routines: Wind down.',
+    });
+    // …while the written entry keeps the prompt it started from.
+    expect(await getWritingEntryById(db, written.id)).toMatchObject({
+      prompt_text: 'Morning routines: Describe how your day starts.',
+    });
+    expect(replace).not.toHaveBeenCalled();
   });
 
-  test('a missing topic shows an error that can be retried', async () => {
+  test('a missing situation shows an error that can be retried', async () => {
     const view = await renderForm(9999);
 
     await waitFor(() => {
       expect(view.getByTestId('writing-topic-form-error')).toHaveTextContent(
-        /This topic no longer exists\./,
+        /This situation no longer exists\./,
       );
     });
 

@@ -285,7 +285,10 @@ async function execute(
     ? {
         title: topicRecord.title,
         description: topicRecord.description,
-        extra_prompt: topicRecord.extra_prompt,
+        // Writing topics are title + situation context. The former extra
+        // guidance field remains in the shipped schema for compatibility but
+        // is intentionally no longer sent to the model.
+        extra_prompt: '',
       }
     : null;
 

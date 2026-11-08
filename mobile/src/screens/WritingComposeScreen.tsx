@@ -1,12 +1,13 @@
 /**
  * Writing composer (WRITING_JOURNAL_V1 TASK-WJ-014).
  *
- * Resolves the entry's prompt — a saved draft keeps its own prompt, a new entry
- * uses today's cached/generated daily prompt or a learner topic — then offers a
- * multi-line writer with a live 50–200 word guide. The prompt is immutable once
- * writing starts. Drafts auto-save every 5 seconds while dirty, on screen blur
- * and when the app backgrounds; auto-save is a local write only and never calls
- * the AI. Finishing marks the entry submitted without an AI request.
+ * Resolves the entry's prompt — a saved draft (a topic draft or a daily-prompt
+ * draft) keeps its own prompt, a new entry uses today's cached/generated daily
+ * prompt — then offers a multi-line writer with a live 50–200 word guide. The
+ * prompt is immutable once writing starts. Drafts auto-save every 5 seconds
+ * while dirty, on screen blur and when the app backgrounds; auto-save is a
+ * local write only and never calls the AI. Finishing marks the entry submitted
+ * without an AI request.
  *
  * Serverless-only: prompt generation uses the learner's own provider key, and
  * every generated prompt is recorded in `writing_ai_calls` (entry id null until
@@ -25,14 +26,12 @@ import { ScreenTitleBar } from '../components/ScreenTitleBar';
 import { SelectableText } from '../components/SelectableText';
 import { getLocalDatabase } from '../db/database';
 import { getLearningProfile } from '../db/profileStore';
-import type { WritingEntryStatus, WritingPromptSource, WritingTopicRecord } from '../db/types';
+import type { WritingEntryStatus, WritingPromptSource } from '../db/types';
 import {
   createWritingEntry,
   getDailyPrompt,
   getWritingEntryById,
-  getWritingTopicById,
   listWritingEntries,
-  listWritingTopics,
   markWritingEntrySubmitted,
   updateWritingEntryDraft,
   upsertDailyPrompt,
@@ -50,7 +49,6 @@ import { buildSentenceBlocks, planSegments, segmentSentences } from '../writing/
 import { localDayKey } from '../writing/dayKey';
 import { recordWritingAiCall } from '../writing/feedbackStore';
 import { requestWritingReview } from '../writing/reviewSession';
-import type { WritingTopicContext } from '../writing/types';
 
 /** Soft target range for one entry. */
 export const WRITING_MIN_WORDS = 50;
@@ -61,7 +59,8 @@ export const WRITING_AUTOSAVE_INTERVAL_MS = 5000;
 const MODE_NOTICE_TEXT =
   'The writing journal is saved on this device only. Switch to server mode to ' +
   'use your server account — your local entries are never sent there.';
-const PROVIDER_MISSING_TEXT = 'Set up your AI provider in Settings to generate a writing prompt.';
+const PROVIDER_MISSING_TEXT =
+  'Set up your AI provider in Settings to generate a writing situation.';
 
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
@@ -69,19 +68,10 @@ interface ComposerPrompt {
   text: string;
   source: WritingPromptSource;
   topicId: number | null;
-  topicTitle: string | null;
   promptDay: string | null;
 }
 
 export { localDayKey } from '../writing/dayKey';
-
-function topicContext(topic: WritingTopicRecord): WritingTopicContext {
-  return {
-    title: topic.title,
-    description: topic.description,
-    extra_prompt: topic.extra_prompt,
-  };
-}
 
 export function createWritingComposeStyles(c: ThemeColors) {
   return StyleSheet.create({
@@ -94,40 +84,6 @@ export function createWritingComposeStyles(c: ThemeColors) {
       gap: 14,
       paddingTop: 10,
       paddingBottom: 36,
-    },
-    pickerLabel: {
-      fontSize: 13,
-      fontWeight: '600',
-      color: c.textMuted,
-    },
-    chipRow: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: 8,
-    },
-    chip: {
-      minHeight: 44,
-      justifyContent: 'center',
-      borderWidth: 1,
-      borderColor: c.borderStrong,
-      borderRadius: 999,
-      paddingHorizontal: 14,
-      backgroundColor: c.surface,
-    },
-    chipSelected: {
-      borderColor: c.primary,
-      backgroundColor: c.accentSoft,
-    },
-    chipDisabled: {
-      opacity: 0.55,
-    },
-    chipText: {
-      fontSize: 13,
-      fontWeight: '600',
-      color: c.textPrimary,
-    },
-    chipTextSelected: {
-      color: c.primary,
     },
     promptCard: {
       backgroundColor: c.surface,
@@ -155,8 +111,8 @@ export function createWritingComposeStyles(c: ThemeColors) {
       color: c.textMuted,
     },
     composer: {
-      minHeight: 220,
-      maxHeight: 420,
+      minHeight: 120,
+      maxHeight: 240,
       backgroundColor: c.surface,
       borderColor: c.borderStrong,
       borderWidth: 1,
@@ -280,8 +236,6 @@ export function WritingComposeScreen({ navigation, route }: WritingComposeScreen
   const dayKey = useMemo(() => localDayKey(new Date()), []);
 
   const [prompt, setPrompt] = useState<ComposerPrompt | null>(null);
-  const [topics, setTopics] = useState<WritingTopicRecord[]>([]);
-  const [selectedTopicId, setSelectedTopicId] = useState<number | null>(null);
   const [content, setContent] = useState('');
   const [entryStatus, setEntryStatus] = useState<WritingEntryStatus>('draft');
   const [resolvingPrompt, setResolvingPrompt] = useState(routeEntryId === null);
@@ -300,7 +254,6 @@ export function WritingComposeScreen({ navigation, route }: WritingComposeScreen
   const savedContentRef = useRef('');
   const inFlightRef = useRef<Promise<number | null> | null>(null);
   const bootstrappedRef = useRef(false);
-  const topicsLoadedRef = useRef(false);
 
   const serverMode = modeStatus === 'ready' && mode === 'server';
   const serverlessMode = modeStatus === 'ready' && mode === 'serverless';
@@ -313,20 +266,6 @@ export function WritingComposeScreen({ navigation, route }: WritingComposeScreen
   useEffect(() => {
     promptRef.current = prompt;
   }, [prompt]);
-
-  const loadTopics = useCallback(async () => {
-    if (!serverlessMode || topicsLoadedRef.current) {
-      return;
-    }
-    topicsLoadedRef.current = true;
-    try {
-      const db = await getLocalDatabase();
-      setTopics(await listWritingTopics(db));
-    } catch {
-      // The daily prompt still works without the optional topic picker.
-      setTopics([]);
-    }
-  }, [serverlessMode]);
 
   const loadEntry = useCallback(async () => {
     if (routeEntryId === null) {
@@ -341,12 +280,10 @@ export function WritingComposeScreen({ navigation, route }: WritingComposeScreen
         setEntryError('This entry no longer exists.');
         return;
       }
-      const topic = entry.topic_id === null ? null : await getWritingTopicById(db, entry.topic_id);
       const restored: ComposerPrompt = {
         text: entry.prompt_text,
         source: entry.prompt_source,
         topicId: entry.topic_id,
-        topicTitle: topic?.title ?? null,
         promptDay: entry.prompt_day,
       };
       entryIdRef.current = entry.id;
@@ -354,7 +291,6 @@ export function WritingComposeScreen({ navigation, route }: WritingComposeScreen
       contentRef.current = entry.content;
       savedContentRef.current = entry.content;
       setPrompt(restored);
-      setSelectedTopicId(entry.topic_id);
       setContent(entry.content);
       setEntryStatus(entry.status);
       setSaveStatus(entry.content ? 'saved' : 'idle');
@@ -366,94 +302,75 @@ export function WritingComposeScreen({ navigation, route }: WritingComposeScreen
   }, [routeEntryId]);
 
   /**
-   * Resolve the prompt for a new entry: today's cached daily prompt (no topic),
-   * or a freshly generated prompt scoped to the chosen learner topic. The AI
-   * call is audited; the API key is never part of the row.
+   * Resolve the writing focus for a new entry: today's cached prompt, or one
+   * generated request whose response is audited and cached for the day.
    */
-  const resolvePrompt = useCallback(
-    async (topicId: number | null) => {
-      setResolvingPrompt(true);
-      setPromptError(null);
-      setProviderMissing(false);
-      setPrompt(null);
-      promptRef.current = null;
-      try {
-        const db = await getLocalDatabase();
+  const resolvePrompt = useCallback(async () => {
+    setResolvingPrompt(true);
+    setPromptError(null);
+    setProviderMissing(false);
+    try {
+      const db = await getLocalDatabase();
 
-        if (topicId === null) {
-          const cached = await getDailyPrompt(db, dayKey);
-          if (cached) {
-            const restored: ComposerPrompt = {
-              text: cached.prompt_text,
-              source: 'daily',
-              topicId: null,
-              topicTitle: null,
-              promptDay: dayKey,
-            };
-            promptRef.current = restored;
-            setPrompt(restored);
-            return;
-          }
-        }
-
-        const config = await loadServerlessConfig();
-        if (!config) {
-          setProviderMissing(true);
-          setPromptError(PROVIDER_MISSING_TEXT);
-          return;
-        }
-
-        const topic = topicId === null ? null : await getWritingTopicById(db, topicId);
-        if (topicId !== null && !topic) {
-          setPromptError('This topic no longer exists.');
-          return;
-        }
-
-        const [profile, recentEntries] = await Promise.all([
-          getLearningProfile(db),
-          listWritingEntries(db, { limit: 10 }),
-        ]);
-        const recentPrompts = recentEntries.map(entry => entry.prompt_text.trim()).filter(Boolean);
-        const client = createProviderClient(config);
-        const generated = await generateDailyPrompt(client, {
-          level: profile.level,
-          recentPrompts,
-          topic: topic ? topicContext(topic) : null,
-        });
-
-        await recordWritingAiCall(db, {
-          entryId: null,
-          purpose: 'prompt',
-          requestSummary:
-            topic === null ? 'daily writing prompt' : `topic writing prompt #${topic.id}`,
-          rawResponse: generated.rawText,
-          model: generated.model,
-        });
-
-        const resolved: ComposerPrompt = {
-          text: generated.prompt,
-          source: topic === null ? 'daily' : 'topic',
-          topicId: topic?.id ?? null,
-          topicTitle: topic?.title ?? null,
-          promptDay: topic === null ? dayKey : null,
+      const cached = await getDailyPrompt(db, dayKey);
+      if (cached) {
+        const restored: ComposerPrompt = {
+          text: cached.prompt_text,
+          source: 'daily',
+          topicId: null,
+          promptDay: dayKey,
         };
-        if (topic === null) {
-          await upsertDailyPrompt(db, {
-            day_key: dayKey,
-            prompt_text: generated.prompt,
-            topic_id: null,
-          });
-        }
-        promptRef.current = resolved;
-        setPrompt(resolved);
-      } catch (err) {
-        setPromptError(describeError(err));
-      } finally {
-        setResolvingPrompt(false);
+        promptRef.current = restored;
+        setPrompt(restored);
+        return;
       }
-    },
-    [dayKey],
-  );
+
+      const config = await loadServerlessConfig();
+      if (!config) {
+        setProviderMissing(true);
+        setPromptError(PROVIDER_MISSING_TEXT);
+        return;
+      }
+
+      const [profile, recentEntries] = await Promise.all([
+        getLearningProfile(db),
+        listWritingEntries(db, { limit: 10 }),
+      ]);
+      const recentPrompts = recentEntries.map(entry => entry.prompt_text.trim()).filter(Boolean);
+      const client = createProviderClient(config);
+      const generated = await generateDailyPrompt(client, {
+        level: profile.level,
+        recentPrompts,
+        topic: null,
+      });
+
+      await recordWritingAiCall(db, {
+        entryId: null,
+        purpose: 'prompt',
+        requestSummary: 'daily writing prompt',
+        rawResponse: generated.rawText,
+        model: generated.model,
+      });
+
+      const resolved: ComposerPrompt = {
+        text: generated.prompt,
+        source: 'daily',
+        topicId: null,
+        promptDay: dayKey,
+      };
+      await upsertDailyPrompt(db, {
+        day_key: dayKey,
+        prompt_text: generated.prompt,
+        topic_id: null,
+      });
+      promptRef.current = resolved;
+      setPrompt(resolved);
+    } catch (err) {
+      setPromptError(describeError(err));
+    } finally {
+      setResolvingPrompt(false);
+    }
+  }, [dayKey]);
 
   // One-time bootstrap: restore the edited entry or resolve a fresh prompt.
   useEffect(() => {
@@ -461,13 +378,12 @@ export function WritingComposeScreen({ navigation, route }: WritingComposeScreen
       return;
     }
     bootstrappedRef.current = true;
-    loadTopics();
     if (routeEntryId !== null) {
       loadEntry();
     } else {
-      resolvePrompt(null);
+      resolvePrompt();
     }
-  }, [serverlessMode, routeEntryId, loadTopics, loadEntry, resolvePrompt]);
+  }, [serverlessMode, routeEntryId, loadEntry, resolvePrompt]);
 
   /** Persist the current text locally; create the draft row on first save. */
   const flushDraft = useCallback(async (): Promise<number | null> => {
@@ -570,25 +486,6 @@ export function WritingComposeScreen({ navigation, route }: WritingComposeScreen
     );
   }, []);
 
-  const handleSelectDaily = useCallback(() => {
-    if (promptLocked || resolvingPrompt) {
-      return;
-    }
-    setSelectedTopicId(null);
-    void resolvePrompt(null);
-  }, [promptLocked, resolvePrompt, resolvingPrompt]);
-
-  const handleSelectTopic = useCallback(
-    (topicId: number) => {
-      if (promptLocked || resolvingPrompt) {
-        return;
-      }
-      setSelectedTopicId(topicId);
-      void resolvePrompt(topicId);
-    },
-    [promptLocked, resolvePrompt, resolvingPrompt],
-  );
-
   const handleSaveDraft = useCallback(async () => {
     const id = await flushDraft();
     if (id !== null) {
@@ -672,7 +569,7 @@ export function WritingComposeScreen({ navigation, route }: WritingComposeScreen
     (prompt === null && resolvingPrompt) ||
     (prompt === null && entryError === null && promptError === null);
 
-  const loadError = entryError ?? promptError;
+  const loadError = entryError ?? (prompt === null ? promptError : null);
 
   return (
     <Screen style={styles.container} testID="writing-compose-screen">
@@ -703,7 +600,7 @@ export function WritingComposeScreen({ navigation, route }: WritingComposeScreen
               if (entryError !== null) {
                 void loadEntry();
               } else {
-                void resolvePrompt(selectedTopicId);
+                void resolvePrompt();
               }
             }}
             style={({ pressed }) => [styles.retryButton, pressed && styles.pressedFade]}>
@@ -724,68 +621,17 @@ export function WritingComposeScreen({ navigation, route }: WritingComposeScreen
         <ScreenScrollView
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={styles.scrollContent}>
-          {routeEntryId === null ? (
-            <View style={{ gap: 6 }}>
-              <SelectableText style={styles.pickerLabel}>Write about</SelectableText>
-              <View style={styles.chipRow}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: selectedTopicId === null }}
-                  accessibilityLabel="Daily prompt (AI)"
-                  testID="writing-topic-choice-daily"
-                  disabled={promptLocked || resolvingPrompt}
-                  onPress={handleSelectDaily}
-                  style={({ pressed }) => [
-                    styles.chip,
-                    selectedTopicId === null && styles.chipSelected,
-                    (promptLocked || resolvingPrompt) && styles.chipDisabled,
-                    pressed && styles.pressedFade,
-                  ]}>
-                  <SelectableText
-                    style={[styles.chipText, selectedTopicId === null && styles.chipTextSelected]}>
-                    Daily prompt (AI)
-                  </SelectableText>
-                </Pressable>
-                {topics.map(topic => {
-                  const selected = selectedTopicId === topic.id;
-                  return (
-                    <Pressable
-                      key={topic.id}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected }}
-                      accessibilityLabel={`Writing topic ${topic.title}`}
-                      testID={`writing-topic-choice-${topic.id}`}
-                      disabled={promptLocked || resolvingPrompt}
-                      onPress={() => handleSelectTopic(topic.id)}
-                      style={({ pressed }) => [
-                        styles.chip,
-                        selected && styles.chipSelected,
-                        (promptLocked || resolvingPrompt) && styles.chipDisabled,
-                        pressed && styles.pressedFade,
-                      ]}>
-                      <SelectableText
-                        numberOfLines={1}
-                        style={[styles.chipText, selected && styles.chipTextSelected]}>
-                        {topic.title}
-                      </SelectableText>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-          ) : null}
-
           <View style={styles.promptCard}>
-            <SelectableText style={styles.promptLabel}>Prompt</SelectableText>
+            <SelectableText style={styles.promptLabel}>
+              {prompt.source === 'topic' ? 'Your situation' : "Today's situation"}
+            </SelectableText>
             <SelectableText style={styles.promptText} testID="writing-prompt-text">
               {prompt.text}
             </SelectableText>
             <SelectableText style={styles.promptSource}>
-              {prompt.topicTitle
-                ? `Topic: ${prompt.topicTitle}`
-                : prompt.source === 'daily'
-                  ? "Today's AI prompt"
-                  : 'Your prompt'}
+              {prompt.source === 'topic'
+                ? 'Your situation will also guide the AI review.'
+                : 'AI-created once and cached for today.'}
             </SelectableText>
           </View>
 

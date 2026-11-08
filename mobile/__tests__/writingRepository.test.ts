@@ -11,10 +11,12 @@ import { migrateDatabase } from '../src/db/migrations';
 import type { WritingOverallReview, WritingSentenceReview } from '../src/db/types';
 import {
   countWritingEntriesForDay,
+  createTopicDraftEntry,
   createWritingEntry,
   createWritingTopic,
   deleteWritingEntry,
   deleteWritingTopic,
+  deleteWritingTopicWithEntries,
   getDailyPrompt,
   getFeedbackJob,
   getLatestOverallReview,
@@ -26,6 +28,7 @@ import {
   listWritingEntries,
   listWritingTopics,
   markWritingEntrySubmitted,
+  refreshTopicDraftPrompts,
   setWritingEntryCefrEstimate,
   setWritingEntryStatus,
   updateFeedbackJobProgress,
@@ -107,6 +110,7 @@ describe('writing topics (TASK-WJ-003)', () => {
       description: 'Trips abroad',
       extra_prompt: 'Use the past tense.',
       is_system: false,
+      source: 'learner',
     });
     expect(await getWritingTopicById(db, created.id)).toEqual(created);
     expect(await getWritingTopicById(db, 9999)).toBeNull();
@@ -119,6 +123,69 @@ describe('writing topics (TASK-WJ-003)', () => {
 
     const topics = await listWritingTopics(db);
     expect(topics.map(topic => topic.title)).toEqual(['Journeys']);
+  });
+
+  test('the source records where a topic came from', async () => {
+    const learner = await createWritingTopic(db, { title: 'My topic' });
+    const ai = await createWritingTopic(db, { title: 'AI topic', source: 'ai' });
+
+    expect(learner.source).toBe('learner');
+    expect(ai.source).toBe('ai');
+    expect(await getWritingTopicById(db, ai.id)).toMatchObject({ source: 'ai' });
+  });
+
+  test('createTopicDraftEntry creates the topic empty draft', async () => {
+    const topic = await createWritingTopic(db, {
+      title: 'Morning routines',
+      description: 'Describe how your day starts.',
+    });
+
+    const draft = await createTopicDraftEntry(db, topic);
+
+    expect(draft).toMatchObject({
+      topic_id: topic.id,
+      prompt_text: 'Morning routines: Describe how your day starts.',
+      prompt_source: 'topic',
+      prompt_day: null,
+      content: '',
+      word_count: 0,
+      status: 'draft',
+    });
+    // A description-less topic drafts with the bare title.
+    const bare = await createWritingTopic(db, { title: 'Weekend plans' });
+    const bareDraft = await createTopicDraftEntry(db, bare);
+    expect(bareDraft.prompt_text).toBe('Weekend plans');
+  });
+
+  test('refreshTopicDraftPrompts re-syncs untouched drafts and skips written ones', async () => {
+    const topic = await createWritingTopic(db, {
+      title: 'Morning routines',
+      description: 'Describe how your day starts.',
+    });
+    const draft = await createTopicDraftEntry(db, topic);
+    const written = await createWritingEntry(db, {
+      topic_id: topic.id,
+      prompt_text: 'Morning routines: Describe how your day starts.',
+      prompt_source: 'topic',
+      content: 'I wake up at seven.',
+      word_count: 5,
+      status: 'submitted',
+    });
+
+    await updateWritingTopic(db, topic.id, {
+      title: 'Evening routines',
+      description: 'Wind down.',
+    });
+    await refreshTopicDraftPrompts(db, topic.id);
+
+    expect(await getWritingEntryById(db, draft.id)).toMatchObject({
+      prompt_text: 'Evening routines: Wind down.',
+    });
+    expect(await getWritingEntryById(db, written.id)).toMatchObject({
+      prompt_text: 'Morning routines: Describe how your day starts.',
+    });
+    // An unknown topic is a no-op.
+    await expect(refreshTopicDraftPrompts(db, 9999)).resolves.toBeUndefined();
   });
 
   test('a topic needs a title and unknown ids update nothing', async () => {
@@ -136,6 +203,25 @@ describe('writing topics (TASK-WJ-003)', () => {
     const stored = await getWritingEntryById(db, entry.id);
     expect(stored).not.toBeNull();
     expect(stored?.topic_id).toBeNull();
+  });
+
+  test('deleteWritingTopicWithEntries removes the topic, its entries and their data', async () => {
+    const topic = await createWritingTopic(db, { title: 'Travel' });
+    const entry = await createWritingEntry(db, { topic_id: topic.id });
+    await insertAiCall(db, {
+      entry_id: entry.id,
+      purpose: 'overall',
+      request_summary: 'overall review',
+      raw_response: '{}',
+      model: 'test-model',
+    });
+
+    await deleteWritingTopicWithEntries(db, topic.id);
+
+    expect(await getWritingTopicById(db, topic.id)).toBeNull();
+    expect(await getWritingEntryById(db, entry.id)).toBeNull();
+    const calls = await db.execute('SELECT COUNT(*) AS n FROM writing_ai_calls');
+    expect(Number(calls.rows[0]?.n)).toBe(0);
   });
 });
 

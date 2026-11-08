@@ -109,15 +109,16 @@ export type MainStackParamList = {
    * list of entries and the hub for starting a new one.
    */
   WritingJournal: undefined;
-  /** Learner writing topics list (TASK-WJ-013). */
-  WritingTopics: undefined;
   /**
-   * Create or edit a writing topic (TASK-WJ-013). Omit `topicId` to create;
-   * pass it to edit that topic.
+   * Create or edit a writing situation (TASK-WJ-013). Omit `topicId` to create;
+   * pass it to edit that situation.
    */
   WritingTopicNew: { topicId?: number } | undefined;
-  /** Prompt + composer; omit `entryId` for a new entry (TASK-WJ-014). */
-  WritingCompose: { entryId?: number };
+  /**
+   * Situation + composer. Pass `entryId` to resume a draft (a topic draft or a
+   * daily-prompt draft), or neither for today's AI situation.
+   */
+  WritingCompose: { entryId?: number } | undefined;
   /** One entry's feedback detail (TASK-WJ-016). */
   WritingEntry: { entryId: number };
 };
@@ -198,8 +199,6 @@ export type WritingJournalScreenProps = NativeStackScreenProps<
   MainStackParamList,
   'WritingJournal'
 >;
-
-export type WritingTopicsScreenProps = NativeStackScreenProps<MainStackParamList, 'WritingTopics'>;
 
 export type WritingTopicNewScreenProps = NativeStackScreenProps<
   MainStackParamList,

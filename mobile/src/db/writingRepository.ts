@@ -36,7 +36,8 @@ import {
   serializeWritingSentenceReview,
 } from './types';
 
-const TOPIC_COLUMNS = 'id, title, description, extra_prompt, is_system, created_at, updated_at';
+const TOPIC_COLUMNS =
+  'id, title, description, extra_prompt, is_system, source, created_at, updated_at';
 const ENTRY_COLUMNS =
   'id, topic_id, prompt_text, prompt_source, prompt_day, content, word_count, status, ' +
   'cefr_estimate, error_message, created_at, updated_at, submitted_at, reviewed_at';
@@ -66,6 +67,7 @@ function mapTopicRow(row: SqlRow): WritingTopicRecord {
     description: String(row.description ?? ''),
     extra_prompt: String(row.extra_prompt ?? ''),
     is_system: Number(row.is_system ?? 0) === 1,
+    source: String(row.source ?? 'learner') === 'ai' ? 'ai' : 'learner',
     created_at: String(row.created_at ?? ''),
     updated_at: String(row.updated_at ?? ''),
   };
@@ -159,12 +161,13 @@ export async function createWritingTopic(
   }
   const description = input.description?.trim() ?? '';
   const extraPrompt = input.extra_prompt?.trim() ?? '';
+  const source = input.source ?? 'learner';
   const timestamp = nowIso();
   const result = await db.execute(
     `INSERT INTO writing_topics
-       (title, description, extra_prompt, is_system, created_at, updated_at)
-     VALUES (?, ?, ?, 0, ?, ?)`,
-    [title, description, extraPrompt, timestamp, timestamp],
+       (title, description, extra_prompt, is_system, source, created_at, updated_at)
+     VALUES (?, ?, ?, 0, ?, ?, ?)`,
+    [title, description, extraPrompt, source, timestamp, timestamp],
   );
   const id = result.insertId;
   if (id === null || id === undefined) {
@@ -176,6 +179,7 @@ export async function createWritingTopic(
     description,
     extra_prompt: extraPrompt,
     is_system: false,
+    source,
     created_at: timestamp,
     updated_at: timestamp,
   };
@@ -248,6 +252,61 @@ export async function updateWritingTopic(
  */
 export async function deleteWritingTopic(db: SqlExecutor, id: number): Promise<void> {
   await db.execute('DELETE FROM writing_topics WHERE id = ?', [id]);
+}
+
+/**
+ * Delete a topic together with every journal entry written from it. Deleting
+ * the entries cascades their feedback jobs, reviews and AI-call rows; unlike
+ * {@link deleteWritingTopic} nothing written from the topic survives.
+ */
+export async function deleteWritingTopicWithEntries(db: SqlExecutor, id: number): Promise<void> {
+  await db.execute('DELETE FROM writing_entries WHERE topic_id = ?', [id]);
+  await db.execute('DELETE FROM writing_topics WHERE id = ?', [id]);
+}
+
+/**
+ * The prompt text a topic renders as: `title` alone, or `title: description`
+ * when the topic has a description. Kept in sync with the migration backfill.
+ */
+function topicPromptText(topic: Pick<WritingTopicRecord, 'title' | 'description'>): string {
+  return topic.description ? `${topic.title}: ${topic.description}` : topic.title;
+}
+
+/**
+ * Create the empty draft entry a topic starts as. Topics live in the journal
+ * as drafts (TASK-WJ topics-as-drafts): the row shows the topic's title and
+ * situation, and opening it goes to the composer.
+ */
+export async function createTopicDraftEntry(
+  db: SqlExecutor,
+  topic: Pick<WritingTopicRecord, 'id' | 'title' | 'description'>,
+): Promise<WritingEntryRecord> {
+  return createWritingEntry(db, {
+    topic_id: topic.id,
+    prompt_text: topicPromptText(topic),
+    prompt_source: 'topic',
+    prompt_day: null,
+    content: '',
+    status: 'draft',
+  });
+}
+
+/**
+ * Re-sync the prompt text of a topic's untouched drafts after the topic was
+ * edited. Drafts the learner already wrote into (non-empty content, or no
+ * longer drafts) keep the prompt text they started from.
+ */
+export async function refreshTopicDraftPrompts(db: SqlExecutor, topicId: number): Promise<void> {
+  const topic = await getWritingTopicById(db, topicId);
+  if (!topic) {
+    return;
+  }
+  await db.execute(
+    `UPDATE writing_entries
+       SET prompt_text = ?, updated_at = ?
+     WHERE topic_id = ? AND prompt_source = 'topic' AND status = 'draft' AND content = ''`,
+    [topicPromptText(topic), nowIso(), topicId],
+  );
 }
 
 // --- Entries ----------------------------------------------------------------

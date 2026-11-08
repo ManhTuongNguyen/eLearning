@@ -90,8 +90,16 @@ describe('guide content', () => {
     expect(entry.aiUsage).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
-          action: 'Generate the daily or topic prompt',
+          action: 'Generate the daily situation',
           requests: '1 request when generated',
+        }),
+        expect.objectContaining({
+          action: 'Create a custom situation',
+          requests: 'No AI requests',
+        }),
+        expect.objectContaining({
+          action: 'Let AI choose a situation',
+          requests: '1 request',
         }),
         expect.objectContaining({
           action: 'Save a draft or Finish',
@@ -104,6 +112,6 @@ describe('guide content', () => {
       ]),
     );
     expect(entry.intro).toMatch(/preserves your original wording/);
-    expect(entry.promptTips.join(' ')).toMatch(/optional extra prompt/);
+    expect(entry.promptTips.join(' ')).toMatch(/situation you write in the form/);
   });
 });

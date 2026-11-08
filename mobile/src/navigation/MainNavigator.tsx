@@ -38,7 +38,6 @@ import { WritingComposeScreen } from '../screens/WritingComposeScreen';
 import { WritingEntryScreen } from '../screens/WritingEntryScreen';
 import { WritingJournalScreen } from '../screens/WritingJournalScreen';
 import { WritingTopicNewScreen } from '../screens/WritingTopicNewScreen';
-import { WritingTopicsScreen } from '../screens/WritingTopicsScreen';
 import { stackScreenOptions } from './stackScreenOptions';
 import type { MainStackParamList } from './types';
 
@@ -73,7 +72,6 @@ export function MainNavigator() {
       <Stack.Screen name="Guide" component={GuideScreen} />
       <Stack.Screen name="GuideDetail" component={GuideDetailScreen} />
       <Stack.Screen name="WritingJournal" component={WritingJournalScreen} />
-      <Stack.Screen name="WritingTopics" component={WritingTopicsScreen} />
       <Stack.Screen name="WritingTopicNew" component={WritingTopicNewScreen} />
       <Stack.Screen name="WritingCompose" component={WritingComposeScreen} />
       <Stack.Screen name="WritingEntry" component={WritingEntryScreen} />

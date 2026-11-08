@@ -1,17 +1,19 @@
 /**
- * Writing composer tests (TASK-WJ-014).
+ * Writing composer tests (TASK-WJ-014, updated by the topics-flow rework).
  *
- * The screen resolves a prompt (cached daily, generated daily, or topic-scoped),
- * offers a live word counter, auto-saves drafts locally every five seconds and
- * can finish an entry without any AI request. The provider and prompt service
- * are mocked at their module seams; persistence runs against the real in-memory
- * sql.js database.
+ * The screen resolves a prompt (a resumed draft keeps its own prompt; a new
+ * entry uses a cached or generated daily prompt), offers a live word counter,
+ * auto-saves drafts locally every five seconds and can finish an entry without
+ * any AI request. The provider and prompt service are mocked at their module
+ * seams; persistence runs against the real in-memory sql.js database.
  */
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 import type { SqlDriver } from '../src/db/driver';
 import { migrateDatabase } from '../src/db/migrations';
 import { saveLearningProfile } from '../src/db/profileStore';
 import {
+  createTopicDraftEntry,
   createWritingEntry,
   createWritingTopic,
   getWritingEntryById,
@@ -43,8 +45,8 @@ jest.mock('../src/db/database', () => {
   };
   return {
     getLocalDatabase: jest.fn(async () => {
-      // The composer resolves the prompt and the optional topic list in
-      // parallel; migrate once per driver so the two calls cannot race their
+      // The composer resolves the prompt and reads the profile/entries in
+      // parallel; migrate once per driver so the calls cannot race their
       // transactions (the real connection migrates once at startup).
       if (!handle.migrated) {
         await actualMigrations(handle.db);
@@ -174,7 +176,7 @@ describe('WritingComposeScreen — prompt resolution', () => {
 
     expect(view.getByTestId('writing-prompt-text')).toHaveTextContent(GENERATED.prompt);
     expect(view.getByTestId('writing-prompt-text').props.selectable).toBe(true);
-    expect(view.getByText("Today's AI prompt")).toBeTruthy();
+    expect(view.getByText('AI-created once and cached for today.')).toBeTruthy();
     expect(writingPrompt.generateDailyPrompt).toHaveBeenCalledTimes(1);
     expect(writingPrompt.generateDailyPrompt).toHaveBeenCalledWith(
       expect.anything(),
@@ -292,43 +294,42 @@ describe('WritingComposeScreen — word counter and guidance', () => {
   });
 });
 
-describe('WritingComposeScreen — topic picker', () => {
-  test('selecting a topic regenerates a topic-scoped prompt', async () => {
+describe('WritingComposeScreen — resumed topic draft and composer input', () => {
+  test('a topic draft resumes with its own prompt without an AI request', async () => {
     const topic = await createWritingTopic(db, {
       title: 'A difficult conversation',
       description: 'Talking to a manager about a deadline.',
       extra_prompt: 'Use the past simple.',
     });
+    const draft = await createTopicDraftEntry(db, topic);
 
-    const view = await renderComposer();
-    await waitFor(() => {
-      expect(view.getByTestId(`writing-topic-choice-${topic.id}`)).toBeTruthy();
-    });
-
-    writingPrompt.generateDailyPrompt.mockResolvedValueOnce({
-      prompt: 'Describe a difficult conversation with your manager.',
-      rawText: '{}',
-      model: 'test-model',
-    });
-
-    await fireEvent.press(view.getByTestId(`writing-topic-choice-${topic.id}`));
+    const view = await renderComposer(draft.id);
 
     await waitFor(() => {
       expect(view.getByTestId('writing-prompt-text')).toHaveTextContent(
-        'Describe a difficult conversation with your manager.',
+        'A difficult conversation: Talking to a manager about a deadline.',
       );
     });
-    expect(view.getByText(`Topic: ${topic.title}`)).toBeTruthy();
-    expect(writingPrompt.generateDailyPrompt).toHaveBeenLastCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        topic: {
-          title: 'A difficult conversation',
-          description: 'Talking to a manager about a deadline.',
-          extra_prompt: 'Use the past simple.',
-        },
-      }),
-    );
+    expect(view.getByText('Your situation')).toBeTruthy();
+    expect(view.getByText('Your situation will also guide the AI review.')).toBeTruthy();
+    // The topic is a local brief: no provider, no prompt request.
+    expect(writingPrompt.generateDailyPrompt).not.toHaveBeenCalled();
+    expect(registry.createProviderClient).not.toHaveBeenCalled();
+  });
+
+  test('the composer input grows within a bounded height and scrolls internally', async () => {
+    const view = await renderComposer();
+    await waitFor(() => {
+      expect(view.getByTestId('writing-content')).toBeTruthy();
+    });
+
+    const input = view.getByTestId('writing-content');
+    expect(input.props.scrollEnabled).toBe(true);
+    expect(input.props.multiline).toBe(true);
+    expect(StyleSheet.flatten(input.props.style)).toMatchObject({
+      minHeight: 120,
+      maxHeight: 240,
+    });
   });
 });
 

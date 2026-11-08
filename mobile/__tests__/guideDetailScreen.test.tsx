@@ -45,7 +45,6 @@ const ALL_ROUTES: (keyof MainStackParamList)[] = [
   'Guide',
   'GuideDetail',
   'WritingJournal',
-  'WritingTopics',
   'WritingTopicNew',
   'WritingCompose',
   'WritingEntry',

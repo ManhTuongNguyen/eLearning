@@ -602,6 +602,27 @@ const MIGRATION_013: readonly string[] = [
 ];
 
 /**
+ * Topics become the journal's empty drafts (they appear in the entries list):
+ * - `writing_topics.source` records where a topic came from (`learner` form or
+ *   an `ai` generation) so AI-chosen topics can be badged and locked from
+ *   editing while every topic stays deletable;
+ * - topics that never got an entry are backfilled as empty topic drafts so
+ *   they stay reachable in the journal list.
+ */
+const MIGRATION_014: readonly string[] = [
+  `ALTER TABLE writing_topics ADD COLUMN source TEXT NOT NULL DEFAULT 'learner'
+     CHECK (source IN ('learner', 'ai'))`,
+  `INSERT INTO writing_entries
+     (topic_id, prompt_text, prompt_source, prompt_day, content, word_count, status,
+      cefr_estimate, error_message, created_at, updated_at, submitted_at, reviewed_at)
+   SELECT id,
+          title || CASE WHEN description != '' THEN ': ' || description ELSE '' END,
+          'topic', NULL, '', 0, 'draft', NULL, NULL, created_at, created_at, NULL, NULL
+   FROM writing_topics
+   WHERE id NOT IN (SELECT topic_id FROM writing_entries WHERE topic_id IS NOT NULL)`,
+];
+
+/**
  * Ordered migration list; length is the current schema version. Append new
  * entries — never edit shipped ones.
  */
@@ -619,6 +640,7 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
   MIGRATION_011,
   MIGRATION_012,
   MIGRATION_013,
+  MIGRATION_014,
 ];
 
 export const SCHEMA_VERSION: number = MIGRATIONS.length;

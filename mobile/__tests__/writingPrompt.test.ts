@@ -48,7 +48,7 @@ describe('buildPromptUserPrompt (TASK-WJ-009)', () => {
   test('no topic lets the AI choose a situation at the learner level', () => {
     const prompt = buildPromptUserPrompt({ level: 'A2', recentPrompts: [], topic: null });
     expect(prompt).toContain('level is A2');
-    expect(prompt).toContain('No topic was chosen');
+    expect(prompt).toContain('No situation was chosen');
     expect(prompt).not.toContain('<learner_context>');
   });
 
