@@ -23,6 +23,7 @@ import {
 } from '../components/ScreenLayout';
 import { ScreenTitleBar } from '../components/ScreenTitleBar';
 import { SelectableText } from '../components/SelectableText';
+import { WritingSentenceReviewCard } from '../components/WritingSentenceReviewCard';
 import { getLocalDatabase } from '../db/database';
 import type {
   WritingEntryRecord,
@@ -160,31 +161,13 @@ export function createWritingEntryStyles(c: ThemeColors) {
       fontWeight: '600',
       color: c.textMuted,
     },
-    reviewRow: {
-      gap: 3,
-      paddingTop: 8,
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: c.border,
+    reviewList: {
+      gap: 10,
     },
-    reviewIndex: {
-      fontSize: 12,
+    reviewListTitle: {
+      color: c.textPrimary,
+      fontSize: 17,
       fontWeight: '700',
-      color: c.textMuted,
-      textTransform: 'uppercase',
-      letterSpacing: 0.3,
-    },
-    reviewBadge: {
-      alignSelf: 'flex-start',
-      borderWidth: 1,
-      borderColor: c.warning,
-      borderRadius: 999,
-      paddingHorizontal: 8,
-      paddingVertical: 1,
-    },
-    reviewBadgeText: {
-      fontSize: 11,
-      fontWeight: '700',
-      color: c.warning,
     },
     guidance: {
       fontSize: 13,
@@ -479,6 +462,9 @@ export function WritingEntryScreen({ navigation, route }: WritingEntryScreenProp
   const showProgress = running || entry.status === 'reviewing';
   const canReview = entry.status === 'submitted' && !running && !starting;
   const canRetry = entry.status === 'failed' && !running && !starting;
+  const sentenceTextByIndex = new Map(
+    segmentSentences(entry.content).map(sentence => [sentence.index, sentence.text]),
+  );
 
   return (
     <Screen style={styles.container} testID="writing-entry-screen">
@@ -610,26 +596,15 @@ export function WritingEntryScreen({ navigation, route }: WritingEntryScreenProp
         ) : null}
 
         {reviews.length > 0 ? (
-          <View style={styles.card} testID="writing-entry-reviews">
-            <SelectableText style={styles.label}>Sentence reviews</SelectableText>
+          <View style={styles.reviewList} testID="writing-entry-reviews">
+            <SelectableText style={styles.reviewListTitle}>Sentence reviews</SelectableText>
             {reviews.map(review => (
-              <View key={review.index} style={styles.reviewRow}>
-                <SelectableText style={styles.reviewIndex}>
-                  {`Section ${review.index + 1}`}
-                </SelectableText>
-                <SelectableText
-                  style={styles.bodyText}
-                  testID={`writing-entry-review-${review.index}`}>
-                  {review.corrected || review.rewrite}
-                </SelectableText>
-                {review.major_change ? (
-                  <View style={styles.reviewBadge}>
-                    <SelectableText style={styles.reviewBadgeText}>
-                      Suggested rewrite
-                    </SelectableText>
-                  </View>
-                ) : null}
-              </View>
+              <WritingSentenceReviewCard
+                key={review.index}
+                originalText={sentenceTextByIndex.get(review.index) ?? ''}
+                review={review}
+                testID={`writing-entry-review-${review.index}`}
+              />
             ))}
           </View>
         ) : null}

@@ -1065,7 +1065,7 @@ before designing the states, and use `ScreenTitleBar` for the screen header.**
 
 ## TASK-WJ-017 — Per-sentence review UI with red/green diff
 
-Status: `[ ]`
+Status: `[x]`
 
 Priority: `P1`
 
