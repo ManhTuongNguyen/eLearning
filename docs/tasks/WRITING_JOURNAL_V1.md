@@ -641,7 +641,7 @@ Priority: `P1`
 
 ## TASK-WJ-004 — Sentence segmentation and block chunking
 
-Status: `[ ]`
+Status: `[x]`
 
 Priority: `P1`
 
