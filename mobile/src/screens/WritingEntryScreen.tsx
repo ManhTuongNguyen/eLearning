@@ -23,6 +23,10 @@ import {
 } from '../components/ScreenLayout';
 import { ScreenTitleBar } from '../components/ScreenTitleBar';
 import { SelectableText } from '../components/SelectableText';
+import {
+  type WritingComparisonSentence,
+  WritingEntryComparison,
+} from '../components/WritingEntryComparison';
 import { WritingOverallReview } from '../components/WritingOverallReview';
 import { WritingSentenceReviewCard } from '../components/WritingSentenceReviewCard';
 import { getLocalDatabase } from '../db/database';
@@ -30,7 +34,6 @@ import type {
   WritingEntryRecord,
   WritingEntryStatus,
   WritingOverallReview as WritingOverallReviewData,
-  WritingSentenceReview,
 } from '../db/types';
 import { useApplicationMode } from '../mode/ModeContext';
 import type { WritingEntryScreenProps } from '../navigation/types';
@@ -62,19 +65,19 @@ const STATUS_LABELS: Record<WritingEntryStatus, string> = {
   failed: 'Review failed',
 };
 
-/** Merge an incoming block into the accumulated per-sentence reviews. */
+/** Merge an incoming block while retaining each immutable original sentence. */
 function mergeReviews(
-  current: readonly WritingSentenceReview[],
-  incoming: readonly WritingSentenceReview[],
-): WritingSentenceReview[] {
-  const byIndex = new Map<number, WritingSentenceReview>();
-  for (const review of current) {
-    byIndex.set(review.index, review);
+  current: readonly WritingComparisonSentence[],
+  incoming: readonly WritingComparisonSentence[],
+): WritingComparisonSentence[] {
+  const byIndex = new Map<number, WritingComparisonSentence>();
+  for (const sentence of current) {
+    byIndex.set(sentence.review.index, sentence);
   }
-  for (const review of incoming) {
-    byIndex.set(review.index, review);
+  for (const sentence of incoming) {
+    byIndex.set(sentence.review.index, sentence);
   }
-  return [...byIndex.values()].sort((left, right) => left.index - right.index);
+  return [...byIndex.values()].sort((left, right) => left.review.index - right.review.index);
 }
 
 export function createWritingEntryStyles(c: ThemeColors) {
@@ -245,7 +248,7 @@ export function WritingEntryScreen({ navigation, route }: WritingEntryScreenProp
   const styles = useMemo(() => createWritingEntryStyles(colors), [colors]);
 
   const [entry, setEntry] = useState<WritingEntryRecord | null>(null);
-  const [reviews, setReviews] = useState<WritingSentenceReview[]>([]);
+  const [reviewSentences, setReviewSentences] = useState<WritingComparisonSentence[]>([]);
   const [overall, setOverall] = useState<WritingOverallReviewData | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -260,6 +263,7 @@ export function WritingEntryScreen({ navigation, route }: WritingEntryScreenProp
   const handleRef = useRef<WritingFeedbackHandle | null>(null);
   const autoStartedRef = useRef(false);
   const mountedRef = useRef(true);
+  const entryContentRef = useRef('');
 
   const serverMode = modeStatus === 'ready' && mode === 'server';
   const serverlessMode = modeStatus === 'ready' && mode === 'serverless';
@@ -280,7 +284,13 @@ export function WritingEntryScreen({ navigation, route }: WritingEntryScreenProp
         return;
       }
       setEntry(snapshot.entry);
-      setReviews(snapshot.sentenceReviews.map(record => record.review_json));
+      entryContentRef.current = snapshot.entry.content;
+      setReviewSentences(
+        snapshot.sentenceReviews.map(record => ({
+          originalText: record.original_text,
+          review: record.review_json,
+        })),
+      );
       setOverall(snapshot.overallReview?.review_json ?? null);
       setRunError(snapshot.entry.status === 'failed' ? snapshot.entry.error_message : null);
     } catch (err) {
@@ -334,7 +344,15 @@ export function WritingEntryScreen({ navigation, route }: WritingEntryScreenProp
               setProgress({ completed: event.completed, total: event.total });
               break;
             case 'block':
-              setReviews(current => mergeReviews(current, event.reviews));
+              setReviewSentences(current => {
+                const originals = segmentSentences(entryContentRef.current);
+                const incoming = event.reviews.map(review => ({
+                  originalText:
+                    originals.find(sentence => sentence.index === review.index)?.text ?? '',
+                  review,
+                }));
+                return mergeReviews(current, incoming);
+              });
               break;
             case 'overall':
               setOverall(event.review);
@@ -463,10 +481,6 @@ export function WritingEntryScreen({ navigation, route }: WritingEntryScreenProp
   const showProgress = running || entry.status === 'reviewing';
   const canReview = entry.status === 'submitted' && !running && !starting;
   const canRetry = entry.status === 'failed' && !running && !starting;
-  const sentenceTextByIndex = new Map(
-    segmentSentences(entry.content).map(sentence => [sentence.index, sentence.text]),
-  );
-
   return (
     <Screen style={styles.container} testID="writing-entry-screen">
       <ScreenTitleBar
@@ -596,15 +610,17 @@ export function WritingEntryScreen({ navigation, route }: WritingEntryScreenProp
           </Pressable>
         ) : null}
 
-        {reviews.length > 0 ? (
+        {reviewSentences.length > 0 ? <WritingEntryComparison sentences={reviewSentences} /> : null}
+
+        {reviewSentences.length > 0 ? (
           <View style={styles.reviewList} testID="writing-entry-reviews">
             <SelectableText style={styles.reviewListTitle}>Sentence reviews</SelectableText>
-            {reviews.map(review => (
+            {reviewSentences.map(sentence => (
               <WritingSentenceReviewCard
-                key={review.index}
-                originalText={sentenceTextByIndex.get(review.index) ?? ''}
-                review={review}
-                testID={`writing-entry-review-${review.index}`}
+                key={sentence.review.index}
+                originalText={sentence.originalText}
+                review={sentence.review}
+                testID={`writing-entry-review-${sentence.review.index}`}
               />
             ))}
           </View>

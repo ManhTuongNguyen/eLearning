@@ -453,6 +453,7 @@ describe('WritingEntryScreen — progress states', () => {
     await waitFor(() => {
       expect(view.getByTestId('writing-entry-review-0')).toBeTruthy();
     });
+    expect(view.getByTestId('writing-entry-comparison')).toBeTruthy();
     expect(view.getByTestId('writing-entry-progress-label')).toHaveTextContent(
       'Reviewing 1 of 2 sections',
     );

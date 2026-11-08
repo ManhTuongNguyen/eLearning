@@ -1140,7 +1140,7 @@ before designing the component, and use `ScreenTitleBar` on the hosting screen.*
 
 ## TASK-WJ-019 — Original vs improved comparison view
 
-Status: `[ ]`
+Status: `[x]`
 
 Priority: `P1`
 
