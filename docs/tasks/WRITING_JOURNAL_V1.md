@@ -913,7 +913,7 @@ before designing the screen, and use `ScreenTitleBar` for the header.**
 
 ## TASK-WJ-013 — Writing topic management screens
 
-Status: `[ ]`
+Status: `[x]`
 
 Priority: `P1`
 

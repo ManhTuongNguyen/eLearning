@@ -111,8 +111,11 @@ export type MainStackParamList = {
   WritingJournal: undefined;
   /** Learner writing topics list (TASK-WJ-013). */
   WritingTopics: undefined;
-  /** Create a writing topic (TASK-WJ-013). */
-  WritingTopicNew: undefined;
+  /**
+   * Create or edit a writing topic (TASK-WJ-013). Omit `topicId` to create;
+   * pass it to edit that topic.
+   */
+  WritingTopicNew: { topicId?: number } | undefined;
   /** Prompt + composer; omit `entryId` for a new entry (TASK-WJ-014). */
   WritingCompose: { entryId?: number };
   /** One entry's feedback detail (TASK-WJ-016). */
