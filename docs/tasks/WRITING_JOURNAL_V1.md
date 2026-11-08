@@ -606,7 +606,7 @@ Priority: `P1`
 
 ## TASK-WJ-003 — Writing repository
 
-Status: `[ ]`
+Status: `[x]`
 
 Priority: `P1`
 
