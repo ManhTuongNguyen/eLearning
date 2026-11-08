@@ -943,7 +943,7 @@ before designing the screens, and use `ScreenTitleBar` on each screen.**
 
 ## TASK-WJ-014 — Composer screen (prompt, writing, word count)
 
-Status: `[ ]`
+Status: `[x]`
 
 Priority: `P1`
 
