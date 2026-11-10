@@ -148,10 +148,10 @@ describe('PracticeScreen', () => {
     await waitForOptions();
     await waitFor(() => expect(fakeEngine.speak).toHaveBeenCalledTimes(1));
 
-    fireEvent.press(screen.getByTestId('practice-play'));
+    await fireEvent.press(screen.getByTestId('practice-play'));
     await waitFor(() => expect(fakeEngine.speak).toHaveBeenCalledTimes(2));
 
-    fireEvent.press(screen.getByTestId('practice-play'));
+    await fireEvent.press(screen.getByTestId('practice-play'));
     await waitFor(() => expect(fakeEngine.speak).toHaveBeenCalledTimes(3));
 
     // Every replay repeats the same spoken form.

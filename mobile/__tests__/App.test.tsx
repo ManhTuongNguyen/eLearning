@@ -50,7 +50,7 @@ describe('App authentication flow', () => {
   });
 
   it('navigates between login and register screens', async () => {
-    render(<App />);
+    await render(<App />);
     await waitFor(() => expect(screen.getByTestId('login-identifier')).toBeOnTheScreen());
 
     await fireEvent.press(screen.getByTestId('login-switch-register'));
@@ -66,7 +66,7 @@ describe('App authentication flow', () => {
     mockedAuth.getMe.mockResolvedValue({ id: 1, username: 'alice', email: 'alice@example.com' });
     mockedAuth.logout.mockResolvedValue(undefined);
 
-    render(<App />);
+    await render(<App />);
 
     // Session restored from secure storage survives an app restart; the
     // homepage hub is the landing route, then open Settings from the hub.
@@ -86,7 +86,7 @@ describe('App authentication flow', () => {
     mockedAuth.getMe.mockResolvedValue({ id: 1, username: 'alice', email: 'alice@example.com' });
     mockedProfile.getProfile.mockResolvedValue({ level: 'AUTO' });
 
-    render(<App />);
+    await render(<App />);
     await waitFor(() => expect(screen.getByTestId('home-screen')).toBeOnTheScreen());
 
     await fireEvent.press(screen.getByTestId('home-open-settings'));

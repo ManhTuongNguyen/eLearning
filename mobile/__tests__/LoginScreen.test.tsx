@@ -22,7 +22,7 @@ const asyncStorage = AsyncStorage as jest.Mocked<typeof AsyncStorage> & {
   __resetAsyncStorageStore: () => void;
 };
 
-function renderScreen() {
+async function renderScreen() {
   const Stack = createNativeStackNavigator<AuthStackParamList>();
   return render(
     <ModeProvider>
@@ -53,7 +53,7 @@ afterEach(() => {
 
 describe('LoginScreen', () => {
   it('renders the login form', async () => {
-    renderScreen();
+    await renderScreen();
 
     await waitFor(() => expect(screen.getByTestId('login-identifier')).toBeOnTheScreen());
     expect(screen.getByTestId('login-password')).toBeOnTheScreen();
@@ -62,7 +62,7 @@ describe('LoginScreen', () => {
   });
 
   it('keeps the submit button disabled until both fields have values', async () => {
-    renderScreen();
+    await renderScreen();
     await waitFor(() => expect(screen.getByTestId('login-identifier')).toBeOnTheScreen());
 
     const submit = () => screen.getByTestId('login-submit');
@@ -76,7 +76,7 @@ describe('LoginScreen', () => {
 
   it('submits credentials to the login endpoint and shows errors on failure', async () => {
     mockedAuth.login.mockRejectedValue(new ApiError(401, 'No active account found.'));
-    renderScreen();
+    await renderScreen();
     await waitFor(() => expect(screen.getByTestId('login-identifier')).toBeOnTheScreen());
 
     await fireEvent.changeText(screen.getByTestId('login-identifier'), 'alice@example.com');
@@ -91,7 +91,7 @@ describe('LoginScreen', () => {
   });
 
   it('offers a serverless entry that requires no account (TASK-AUDIT-003)', async () => {
-    renderScreen();
+    await renderScreen();
 
     await waitFor(() => expect(screen.getByTestId('login-serverless')).toBeOnTheScreen());
     expect(screen.getByText('Continue without an account')).toBeOnTheScreen();
@@ -105,7 +105,7 @@ describe('LoginScreen', () => {
   });
 
   it('activates serverless mode immediately when the entry is pressed (TASK-AUDIT-003)', async () => {
-    renderScreen();
+    await renderScreen();
     await waitFor(() => expect(screen.getByTestId('login-serverless')).toBeOnTheScreen());
 
     await fireEvent.press(screen.getByTestId('login-serverless'));

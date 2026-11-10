@@ -227,3 +227,89 @@ jest.mock('react-native-keychain', () => {
     },
   };
 });
+
+/**
+ * @react-native-clipboard/clipboard mock: the library resolves its native
+ * TurboModule at import time, which throws in the Node test environment.
+ * copyText() in src/utils/clipboard.ts is the only seam consumers use, so this
+ * records writes without touching a native binary.
+ */
+jest.mock('@react-native-clipboard/clipboard', () => {
+  const clipboard = {
+    setString: jest.fn(),
+    getString: jest.fn(async () => ''),
+    hasString: jest.fn(async () => false),
+    setStrings: jest.fn(),
+    getStrings: jest.fn(async () => []),
+    hasStrings: jest.fn(async () => false),
+  };
+
+  return {
+    __esModule: true,
+    default: clipboard,
+  };
+});
+
+/**
+ * VirtualizedList batch-update shim.
+ *
+ * Every committed list schedules a batched cell update through a raw
+ * `setTimeout(..., updateCellsBatchingPeriod ?? 50)` (see
+ * @react-native/virtualized-lists Lists/VirtualizedList.js
+ * `_scheduleCellsToRenderUpdate`). When that timer fires while a test is merely
+ * awaiting something (e.g. React Native Testing Library's real-timer `waitFor`
+ * polls, which run outside `act`), React reports "An update to VirtualizedList
+ * inside a test was not wrapped in act(...)". The update itself is legitimate,
+ * so instead of unmounting/faking timers per suite we run the batched update
+ * inside `act` whenever it lands outside one.
+ */
+jest.mock('@react-native/virtualized-lists/Lists/VirtualizedList', () => {
+  const Actual = jest.requireActual(
+    '@react-native/virtualized-lists/Lists/VirtualizedList',
+  ).default;
+  const React = require('react');
+  const { act } = require('@testing-library/react-native');
+  // `actQueue` is non-null while an act scope is open; then the update is
+  // already wrapped and must be applied synchronously.
+  const internals = React.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
+
+  const wrapInstance = instance => {
+    const original = instance._updateCellsToRender;
+    if (typeof original !== 'function' || original.__actAware) {
+      return;
+    }
+
+    const wrapped = function (...args) {
+      if (internals.actQueue !== null) {
+        return original.apply(this, args);
+      }
+      const result = act(() => original.apply(this, args));
+      // Mark the act scope as awaited (React warns about un-awaited act calls
+      // otherwise) while keeping the timer callback synchronous.
+      if (result && typeof result.then === 'function') {
+        result.then(
+          () => {},
+          () => {},
+        );
+      }
+      return result;
+    };
+    wrapped.__actAware = true;
+    instance._updateCellsToRender = wrapped;
+  };
+
+  let ActAwareVirtualizedList;
+  ActAwareVirtualizedList = new Proxy(Actual, {
+    construct(target, args, newTarget) {
+      const instance = Reflect.construct(
+        target,
+        args,
+        newTarget === ActAwareVirtualizedList ? target : newTarget,
+      );
+      wrapInstance(instance);
+      return instance;
+    },
+  });
+
+  return { __esModule: true, default: ActAwareVirtualizedList };
+});

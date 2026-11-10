@@ -16,7 +16,7 @@ jest.mock('../src/auth/secureStorage');
 const mockedAuth = jest.mocked(authApi);
 const mockedStorage = jest.mocked(secureStorage);
 
-function renderScreen() {
+async function renderScreen() {
   const Stack = createNativeStackNavigator<AuthStackParamList>();
   return render(
     <ThemeProvider>
@@ -38,7 +38,7 @@ beforeEach(() => {
 });
 
 async function fillValidForm() {
-  renderScreen();
+  await renderScreen();
   await waitFor(() => expect(screen.getByTestId('register-username')).toBeOnTheScreen());
   await fireEvent.changeText(screen.getByTestId('register-username'), 'bob');
   await fireEvent.changeText(screen.getByTestId('register-email'), 'bob@example.com');
@@ -47,7 +47,7 @@ async function fillValidForm() {
 
 describe('RegisterScreen', () => {
   it('renders the registration form with all fields', async () => {
-    renderScreen();
+    await renderScreen();
 
     await waitFor(() => expect(screen.getByTestId('register-username')).toBeOnTheScreen());
     expect(screen.getByTestId('register-email')).toBeOnTheScreen();

@@ -40,11 +40,11 @@ const asyncStorage = AsyncStorage as jest.Mocked<typeof AsyncStorage> & {
   __resetAsyncStorageStore: () => void;
 };
 
-function renderScreen() {
+async function renderScreen() {
   const ref = createNavigationContainerRef<MainStackParamList>();
   const Stack = createNativeStackNavigator<MainStackParamList>();
 
-  render(
+  await render(
     <ModeProvider>
       <ThemeProvider>
         <AuthProvider>
@@ -105,7 +105,7 @@ afterEach(() => {
 
 describe('LevelScreen', () => {
   it('lists every supported English level including AUTO', async () => {
-    renderScreen();
+    await renderScreen();
 
     for (const value of ['A1', 'A2', 'B1', 'B2', 'C1', 'C2', 'AUTO']) {
       await waitFor(() => expect(screen.getByTestId(`level-${value}`)).toBeOnTheScreen());
@@ -116,7 +116,7 @@ describe('LevelScreen', () => {
 
   it('preselects the level stored on the server', async () => {
     mockedProfile.getProfile.mockResolvedValue({ level: 'B2' });
-    renderScreen();
+    await renderScreen();
 
     await waitFor(() => expect(checkedState('level-B2')).toBe(true));
     expect(checkedState('level-A1')).toBe(false);
@@ -125,7 +125,7 @@ describe('LevelScreen', () => {
 
   it('persists a newly selected level through the profile API', async () => {
     mockedProfile.updateProfile.mockResolvedValue({ level: 'C1' });
-    renderScreen();
+    await renderScreen();
     await waitFor(() => expect(checkedState('level-B1')).toBe(true));
 
     await fireEvent.press(screen.getByTestId('level-C1'));
@@ -138,7 +138,7 @@ describe('LevelScreen', () => {
 
   it('keeps the confirmed selection and surfaces an error when saving fails', async () => {
     mockedProfile.updateProfile.mockRejectedValue(new ApiError(400, 'level: Invalid level.'));
-    renderScreen();
+    await renderScreen();
     await waitFor(() => expect(checkedState('level-B1')).toBe(true));
 
     await fireEvent.press(screen.getByTestId('level-C1'));
@@ -153,7 +153,7 @@ describe('LevelScreen', () => {
   it('still allows saving when loading the current level fails', async () => {
     mockedProfile.getProfile.mockRejectedValue(new ApiError(0, 'Network request failed.'));
     mockedProfile.updateProfile.mockResolvedValue({ level: 'A2' });
-    renderScreen();
+    await renderScreen();
 
     await waitFor(() =>
       expect(screen.getByTestId('form-error')).toHaveTextContent(/server is unreachable right now/),
@@ -166,7 +166,7 @@ describe('LevelScreen', () => {
   });
 
   it('pops back to the previous route on back', async () => {
-    const { focusedRouteName } = renderScreen();
+    const { focusedRouteName } = await renderScreen();
     await waitFor(() => expect(screen.getByTestId('level-A1')).toBeOnTheScreen());
     expect(focusedRouteName()).toBe('Level');
 
@@ -189,7 +189,7 @@ describe('LevelScreen in serverless mode (SPEC TASK-091)', () => {
   it('loads the locally stored level without calling the server profile API', async () => {
     mockedGetLocalProfile.mockResolvedValue({ level: 'B2', updated_at: '2026-01-01' });
     await enterServerlessMode();
-    renderScreen();
+    await renderScreen();
 
     await waitFor(() => expect(checkedState('level-B2')).toBe(true));
     expect(mockedGetLocalProfile).toHaveBeenCalledTimes(1);
@@ -200,7 +200,7 @@ describe('LevelScreen in serverless mode (SPEC TASK-091)', () => {
     mockedGetLocalProfile.mockResolvedValue({ level: 'B2', updated_at: '2026-01-01' });
     mockedSaveLocalProfile.mockResolvedValue({ level: 'C1', updated_at: '2026-01-02' });
     await enterServerlessMode();
-    renderScreen();
+    await renderScreen();
     await waitFor(() => expect(checkedState('level-B2')).toBe(true));
 
     await fireEvent.press(screen.getByTestId('level-C1'));
@@ -216,7 +216,7 @@ describe('LevelScreen in serverless mode (SPEC TASK-091)', () => {
     mockedGetLocalProfile.mockResolvedValue({ level: 'B1', updated_at: '' });
     mockedSaveLocalProfile.mockRejectedValue(new Error('disk full'));
     await enterServerlessMode();
-    renderScreen();
+    await renderScreen();
     await waitFor(() => expect(checkedState('level-B1')).toBe(true));
 
     await fireEvent.press(screen.getByTestId('level-C1'));
@@ -229,7 +229,7 @@ describe('LevelScreen in serverless mode (SPEC TASK-091)', () => {
   it('works while credentials are unresolved because no backend is ever contacted', async () => {
     mockedGetLocalProfile.mockResolvedValue({ level: 'AUTO', updated_at: '' });
     await enterServerlessMode();
-    renderScreen();
+    await renderScreen();
 
     await waitFor(() => expect(checkedState('level-AUTO')).toBe(true));
     expect(mockedGetLocalProfile).toHaveBeenCalledTimes(1);

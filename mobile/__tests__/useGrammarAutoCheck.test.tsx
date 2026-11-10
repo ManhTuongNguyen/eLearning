@@ -405,7 +405,7 @@ describe('badge press path (no second API call)', () => {
     // Pressing the badge triggers zero additional provider calls: the
     // improvement arrives with the check itself.
     const callsAfterCheck = mockedImproveMessage.mock.calls.length;
-    act(() => {
+    await act(() => {
       screen.getByTestId('badge').props.onPress();
     });
     expect(badgePressCount).toBe(1);

@@ -94,7 +94,7 @@ describe('SpeakingHistoryScreen', () => {
     await renderHistory([makeRecord({ minutes: 5, title: 'Travel stories' })]);
 
     // The whole row is the press target — no separate button in the UI.
-    fireEvent.press(screen.getByTestId('history-practice-again'));
+    await fireEvent.press(screen.getByTestId('history-practice-again'));
 
     expect(mockNavigate).toHaveBeenCalledWith('SpeakingPractice', {
       text: 'I wake up early.\n\nThen I drink coffee.',
@@ -116,7 +116,7 @@ describe('SpeakingHistoryScreen', () => {
   it('opens the practice screen in TTS listen mode when the Listen button is pressed', async () => {
     await renderHistory([makeRecord({ minutes: 2, title: 'Airport check-in' })]);
 
-    fireEvent.press(screen.getByTestId('history-listen'));
+    await fireEvent.press(screen.getByTestId('history-listen'));
 
     expect(mockNavigate).toHaveBeenCalledWith('SpeakingPractice', {
       text: 'I wake up early.\n\nThen I drink coffee.',
@@ -130,13 +130,13 @@ describe('SpeakingHistoryScreen', () => {
     await renderHistory([makeRecord({})]);
 
     await act(async () => {
-      fireEvent.press(screen.getByTestId('history-menu'));
+      await fireEvent.press(screen.getByTestId('history-menu'));
     });
     expect(screen.getByTestId('speaking-history-row-menu')).toBeOnTheScreen();
 
     // act wraps the async handler so its setState lands inside act(...).
     await act(async () => {
-      fireEvent.press(screen.getByTestId('speaking-history-row-menu-delete'));
+      await fireEvent.press(screen.getByTestId('speaking-history-row-menu-delete'));
     });
 
     await waitFor(() => expect(mockDelete).toHaveBeenCalledTimes(1));
@@ -158,10 +158,10 @@ describe('SpeakingHistoryScreen', () => {
     );
 
     await act(async () => {
-      fireEvent.press(screen.getByTestId('history-menu'));
+      await fireEvent.press(screen.getByTestId('history-menu'));
     });
     await act(async () => {
-      fireEvent.press(screen.getByTestId('speaking-history-row-menu-edit'));
+      await fireEvent.press(screen.getByTestId('speaking-history-row-menu-edit'));
     });
 
     expect(screen.getByTestId('speaking-form-heading')).toHaveTextContent('Edit practice');
@@ -171,14 +171,17 @@ describe('SpeakingHistoryScreen', () => {
     );
 
     await act(async () => {
-      fireEvent.changeText(screen.getByTestId('speaking-form-title-input'), 'Updated routine');
-      fireEvent.changeText(
+      await fireEvent.changeText(
+        screen.getByTestId('speaking-form-title-input'),
+        'Updated routine',
+      );
+      await fireEvent.changeText(
         screen.getByTestId('speaking-form-content-input'),
         'I wake up later now.',
       );
     });
     await act(async () => {
-      fireEvent.press(screen.getByTestId('speaking-form-save'));
+      await fireEvent.press(screen.getByTestId('speaking-form-save'));
     });
 
     await waitFor(() =>
@@ -206,19 +209,22 @@ describe('SpeakingHistoryScreen', () => {
     );
 
     await act(async () => {
-      fireEvent.press(screen.getByTestId('speaking-history-new'));
+      await fireEvent.press(screen.getByTestId('speaking-history-new'));
     });
 
     expect(screen.getByTestId('speaking-form-heading')).toHaveTextContent('New custom topic');
     await act(async () => {
-      fireEvent.changeText(screen.getByTestId('speaking-form-title-input'), 'My custom topic');
-      fireEvent.changeText(
+      await fireEvent.changeText(
+        screen.getByTestId('speaking-form-title-input'),
+        'My custom topic',
+      );
+      await fireEvent.changeText(
         screen.getByTestId('speaking-form-content-input'),
         'Hello world. This is my own text.',
       );
     });
     await act(async () => {
-      fireEvent.press(screen.getByTestId('speaking-form-save'));
+      await fireEvent.press(screen.getByTestId('speaking-form-save'));
     });
 
     await waitFor(() =>

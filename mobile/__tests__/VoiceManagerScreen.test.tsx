@@ -135,7 +135,7 @@ describe('VoiceManagerScreen', () => {
     await screen.findByTestId('voice-system-default');
 
     const search = screen.getByTestId('voice-manager-search');
-    fireEvent.changeText(search, 'gba');
+    await fireEvent.changeText(search, 'gba');
 
     await waitFor(() =>
       expect(screen.queryByTestId(`voice-system-${SYSTEM_EN_FEMALE.id}`)).toBeNull(),
@@ -156,7 +156,7 @@ describe('VoiceManagerScreen', () => {
   it('selecting a voice persists systemVoiceId immediately (#2)', async () => {
     await renderManager();
 
-    fireEvent.press(await screen.findByTestId(`voice-system-${SYSTEM_EN_MALE.id}`));
+    await fireEvent.press(await screen.findByTestId(`voice-system-${SYSTEM_EN_MALE.id}`));
 
     await waitFor(async () => {
       const stored = await loadSpeechPreferences();
@@ -167,7 +167,7 @@ describe('VoiceManagerScreen', () => {
   it('shows the Active badge on the selected voice', async () => {
     await renderManager();
 
-    fireEvent.press(await screen.findByTestId(`voice-system-${SYSTEM_EN_FEMALE.id}`));
+    await fireEvent.press(await screen.findByTestId(`voice-system-${SYSTEM_EN_FEMALE.id}`));
 
     const card = await screen.findByTestId(`voice-system-${SYSTEM_EN_FEMALE.id}`);
     expect(within(card).getByText('Active')).toBeOnTheScreen();
@@ -176,13 +176,13 @@ describe('VoiceManagerScreen', () => {
   it('selecting the device default clears the stored voice id', async () => {
     await renderManager();
 
-    fireEvent.press(await screen.findByTestId(`voice-system-${SYSTEM_EN_MALE.id}`));
+    await fireEvent.press(await screen.findByTestId(`voice-system-${SYSTEM_EN_MALE.id}`));
     await waitFor(async () => {
       const stored = await loadSpeechPreferences();
       expect(stored.systemVoiceId).toBe(SYSTEM_EN_MALE.id);
     });
 
-    fireEvent.press(screen.getByTestId('voice-system-default'));
+    await fireEvent.press(screen.getByTestId('voice-system-default'));
     await waitFor(async () => {
       const stored = await loadSpeechPreferences();
       expect(stored.systemVoiceId).toBeNull();
@@ -192,7 +192,7 @@ describe('VoiceManagerScreen', () => {
   it('auditions a voice through previewSystemVoice without selecting it', async () => {
     await renderManager();
 
-    fireEvent.press(await screen.findByTestId(`voice-system-preview-${SYSTEM_EN_FEMALE.id}`));
+    await fireEvent.press(await screen.findByTestId(`voice-system-preview-${SYSTEM_EN_FEMALE.id}`));
 
     await waitFor(() =>
       expect(mockedPreview).toHaveBeenCalledWith(
@@ -216,7 +216,7 @@ describe('VoiceManagerScreen', () => {
 
     // Toggle instant-only off directly on this screen (the switch moved
     // here from the settings screen) — no focus reload needed.
-    fireEvent.press(screen.getByTestId('tts-instant-only'));
+    await fireEvent.press(screen.getByTestId('tts-instant-only'));
 
     await waitFor(() =>
       expect(screen.getByTestId(`voice-system-${SYSTEM_EN_NETWORK.id}`)).toBeOnTheScreen(),
@@ -224,7 +224,7 @@ describe('VoiceManagerScreen', () => {
     expect((await loadSpeechPreferences()).instantOnly).toBe(false);
 
     // Toggling back on hides the network voices again.
-    fireEvent.press(screen.getByTestId('tts-instant-only'));
+    await fireEvent.press(screen.getByTestId('tts-instant-only'));
     await waitFor(() =>
       expect(screen.queryByTestId(`voice-system-${SYSTEM_EN_NETWORK.id}`)).toBeNull(),
     );
@@ -238,7 +238,7 @@ describe('VoiceManagerScreen', () => {
     ] as never);
     await renderManager();
 
-    fireEvent.press(await screen.findByTestId('voice-manager-engine-com.samsung.tts'));
+    await fireEvent.press(await screen.findByTestId('voice-manager-engine-com.samsung.tts'));
 
     await waitFor(() => expect(mockedSelectSystemEngine).toHaveBeenCalledWith('com.samsung.tts'));
   });
@@ -253,7 +253,7 @@ describe('VoiceManagerScreen', () => {
   it('navigates back with the back affordance', async () => {
     const props = await renderManager();
     await act(async () => {
-      fireEvent.press(await screen.findByTestId('voice-manager-back'));
+      await fireEvent.press(await screen.findByTestId('voice-manager-back'));
     });
     expect(props.navigation.goBack).toHaveBeenCalledTimes(1);
   });

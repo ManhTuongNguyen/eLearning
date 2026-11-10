@@ -336,7 +336,11 @@ describe('theme persistence (preferences/theme)', () => {
     expect(await AsyncStorage.getItem('app.themeMode')).toBe('dark');
 
     // Second "launch": the OS says light, but the persisted dark mode wins.
-    setSystemScheme('light');
+    // The still-mounted provider listens for the OS event, so notify it inside
+    // act rather than updating its state outside a test scope.
+    await act(async () => {
+      setSystemScheme('light');
+    });
     await render(<Harness />);
     await flushAsyncWork();
 

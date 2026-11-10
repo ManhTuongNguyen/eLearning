@@ -115,10 +115,10 @@ describe('ContextMenu', () => {
     const onCancel = jest.fn();
     const view = await renderMenu({ onCancel });
 
-    fireEvent.press(view.getByTestId('probe-menu-edit'));
+    await fireEvent.press(view.getByTestId('probe-menu-edit'));
     expect(ITEMS[0].onPress).toHaveBeenCalledTimes(1);
 
-    fireEvent.press(view.getByTestId('probe-menu-backdrop'));
+    await fireEvent.press(view.getByTestId('probe-menu-backdrop'));
     await waitFor(() => {
       expect(onCancel).toHaveBeenCalledTimes(1);
     });

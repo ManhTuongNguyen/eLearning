@@ -97,14 +97,14 @@ async function renderMainStack() {
 /** Walks Home -> Settings -> editor -> Save and asserts the editor is gone. */
 async function openEditorAndSave() {
   // Settings is opened from the hub; the removed Chat header link is gone.
-  fireEvent.press(await screen.findByTestId('home-open-settings'));
+  await fireEvent.press(await screen.findByTestId('home-open-settings'));
   expect(await screen.findByTestId('settings-screen')).toBeOnTheScreen();
 
-  fireEvent.press(await screen.findByTestId('settings-ai-provider-card'));
+  await fireEvent.press(await screen.findByTestId('settings-ai-provider-card'));
   expect(await screen.findByTestId('ai-provider-settings-screen')).toBeOnTheScreen();
   await waitFor(() => expect(screen.getByTestId('ai-provider-save').props.disabled).toBeFalsy());
 
-  fireEvent.press(screen.getByTestId('ai-provider-save'));
+  await fireEvent.press(screen.getByTestId('ai-provider-save'));
   await waitFor(() => expect(screen.getByTestId('settings-screen')).toBeOnTheScreen());
   // The editor must be removed from the stack, not merely hidden below the
   // duplicated Settings row (the historical bug).
@@ -116,7 +116,7 @@ describe('save in the provider editor, then Back (regression)', () => {
     await renderMainStack();
     await openEditorAndSave();
 
-    fireEvent.press(screen.getByTestId('settings-back'));
+    await fireEvent.press(screen.getByTestId('settings-back'));
 
     await waitFor(() => expect(screen.getByTestId('home-screen')).toBeOnTheScreen());
     expect(screen.queryByTestId('ai-provider-settings-screen')).toBeNull();

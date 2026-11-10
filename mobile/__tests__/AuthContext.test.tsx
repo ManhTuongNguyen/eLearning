@@ -97,7 +97,7 @@ beforeEach(() => {
 
 describe('AuthContext session restore', () => {
   it('starts unauthenticated when no tokens are stored', async () => {
-    renderAuth();
+    await renderAuth();
 
     await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('unauthenticated'));
     expect(mockedStorage.clearTokens).not.toHaveBeenCalled();
@@ -106,7 +106,7 @@ describe('AuthContext session restore', () => {
   it('restores an authenticated session via /me', async () => {
     mockedStorage.loadTokens.mockResolvedValue(TOKENS);
     mockedAuth.getMe.mockResolvedValue(USER);
-    renderAuth();
+    await renderAuth();
 
     await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('authenticated'));
     expect(screen.getByTestId('user')).toHaveTextContent('alice:alice@example.com');
@@ -120,7 +120,7 @@ describe('AuthContext session restore', () => {
       .mockResolvedValueOnce(USER);
     mockedAuth.refreshAccessToken.mockResolvedValue({ access: 'access-2' });
 
-    renderAuth();
+    await renderAuth();
 
     await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('authenticated'));
     expect(mockedAuth.refreshAccessToken).toHaveBeenCalledWith('refresh-1');
@@ -136,7 +136,7 @@ describe('AuthContext session restore', () => {
     mockedAuth.getMe.mockRejectedValue(new ApiError(401, 'expired'));
     mockedAuth.refreshAccessToken.mockRejectedValue(new ApiError(401, 'expired'));
 
-    renderAuth();
+    await renderAuth();
 
     await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('unauthenticated'));
     expect(mockedStorage.clearTokens).toHaveBeenCalled();
@@ -146,7 +146,7 @@ describe('AuthContext session restore', () => {
 describe('AuthContext actions', () => {
   it('login stores tokens and enters the authenticated state', async () => {
     mockedAuth.login.mockResolvedValue({ ...TOKENS, user: USER });
-    renderAuth();
+    await renderAuth();
     await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('unauthenticated'));
 
     await fireEvent.press(screen.getByTestId('do-login'));
@@ -159,7 +159,7 @@ describe('AuthContext actions', () => {
 
   it('surfaces login errors without storing tokens', async () => {
     mockedAuth.login.mockRejectedValue(new ApiError(401, 'No active account found.'));
-    renderAuth();
+    await renderAuth();
     await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('unauthenticated'));
 
     await fireEvent.press(screen.getByTestId('do-login'));
@@ -174,7 +174,7 @@ describe('AuthContext actions', () => {
   it('register auto-logs-in with the submitted credentials', async () => {
     mockedAuth.register.mockResolvedValue(USER);
     mockedAuth.login.mockResolvedValue({ ...TOKENS, user: { ...USER, username: 'bob' } });
-    renderAuth();
+    await renderAuth();
     await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('unauthenticated'));
 
     await fireEvent.press(screen.getByTestId('do-register'));
@@ -192,7 +192,7 @@ describe('AuthContext actions', () => {
     mockedStorage.loadTokens.mockResolvedValue(TOKENS);
     mockedAuth.getMe.mockResolvedValue(USER);
     mockedAuth.logout.mockResolvedValue(undefined);
-    renderAuth();
+    await renderAuth();
     await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('authenticated'));
 
     await fireEvent.press(screen.getByTestId('do-logout'));
@@ -207,7 +207,7 @@ describe('AuthContext actions', () => {
     mockedStorage.loadTokens.mockResolvedValue(TOKENS);
     mockedAuth.getMe.mockResolvedValue(USER);
     mockedAuth.logout.mockRejectedValue(new ApiError(0, 'Network request failed.'));
-    renderAuth();
+    await renderAuth();
     await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('authenticated'));
 
     await fireEvent.press(screen.getByTestId('do-logout'));
@@ -221,7 +221,7 @@ describe('AuthContext authorized requests (TASK-047)', () => {
   async function renderAuthenticated() {
     mockedStorage.loadTokens.mockResolvedValue(TOKENS);
     mockedAuth.getMe.mockResolvedValue(USER);
-    render(
+    await render(
       <AuthProvider>
         <Probe />
       </AuthProvider>,
@@ -365,7 +365,7 @@ describe('AuthContext authorized requests (TASK-047)', () => {
 
   it('rejects without network access when signed out', async () => {
     const fetchMock = jest.spyOn(globalThis, 'fetch');
-    renderAuth();
+    await renderAuth();
     await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('unauthenticated'));
 
     await fireEvent.press(screen.getByTestId('do-request'));
