@@ -114,4 +114,35 @@ describe('guide content', () => {
     expect(entry.intro).toMatch(/preserves your original wording/);
     expect(entry.promptTips.join(' ')).toMatch(/situation you write in the form/);
   });
+
+  it('documents all conversation modes and their exact request budgets', () => {
+    const entry = guideEntries.conversationModes;
+    expect(entry.mode).toBe('serverless');
+    expect(entry.icon).toBe('generate');
+    expect(entry.tryIt).toEqual({
+      label: 'Create a mock conversation',
+      route: 'MockConversation',
+    });
+    expect(guideSections.find(section => section.title === 'Conversations')?.ids).toContain(
+      'conversationModes',
+    );
+    expect(entry.aiUsage).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          action: expect.stringContaining('target 8, 10 or 12'),
+          requests: '1 request',
+        }),
+        expect.objectContaining({
+          action: expect.stringContaining('target 14–30'),
+          requests: '2 requests',
+        }),
+        expect.objectContaining({ action: 'Custom conversation', requests: '0 — no AI' }),
+      ]),
+    );
+    const guidance = [...entry.steps, ...entry.promptTips].join(' ');
+    expect(guidance).toMatch(/approximate/i);
+    expect(guidance).toContain('±20%');
+    expect(guidance).toMatch(/job candidate[\s\S]*AI interviewer asks/i);
+    expect(guidance).toMatch(/patient visiting a doctor[\s\S]*learner asks/i);
+  });
 });

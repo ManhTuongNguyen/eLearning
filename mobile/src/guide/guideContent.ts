@@ -72,6 +72,63 @@ export const guideEntries: Record<GuideId, GuideEntry> = {
     tryIt: { label: 'Start a new conversation', route: 'NewConversation' },
   },
 
+  conversationModes: {
+    id: 'conversationModes',
+    title: 'Conversation modes',
+    icon: 'generate',
+    summary:
+      'Start a normal chat, generate a detailed mock dialogue or type a zero-AI custom conversation.',
+    intro:
+      'The Chat header menu offers three ways to begin in serverless mode. A normal conversation starts an ' +
+      'open-ended AI chat, a mock conversation writes a detailed rehearsal from your situation, and a custom ' +
+      'conversation stores both sides exactly as you type them with no AI generation.',
+    steps: [
+      'Open Conversations from Home, then tap the ••• button in Chat (the empty screen’s Start action opens the same menu).',
+      'Choose New conversation for an open-ended topic chat. Add a topic or questions, or let the AI choose.',
+      'Choose New mock conversation, describe the situation and add any questions or facts that must appear. Pick an approximate length, then Generate conversation.',
+      'For a target of 8–12 messages the AI writes the conversation in one request. Targets from 14–30 use one outline request and one conversation request.',
+      'Choose New custom conversation to type the AI and learner messages yourself. Messages must alternate; Save opens the result read-only in Chat, where Edit returns to the builder.',
+      'Every saved mode appears in History and can be reopened, renamed or deleted. Mock and custom rows carry a badge so they are easy to recognize.',
+    ],
+    aiIntro: 'The selected creation mode determines the complete request budget:',
+    aiUsage: [
+      {
+        action: 'New conversation (topic + example)',
+        requests: '1 request',
+        note: 'Creates the topic and short example together in serverless mode.',
+      },
+      {
+        action: 'Mock conversation — target 8, 10 or 12 messages',
+        requests: '1 request',
+        note: 'The target is approximate; a valid result may vary by up to ±20%.',
+      },
+      {
+        action: 'Mock conversation — target 14–30 messages',
+        requests: '2 requests',
+        note: 'One outline first, then one request for the detailed dialogue.',
+      },
+      {
+        action: 'Custom conversation',
+        requests: '0 — no AI',
+        note: 'Saving, editing and reopening are local database work; grammar auto-check is also off.',
+      },
+    ],
+    promptTips: [
+      'You control the mock situation, additional information and approximate length. The AI may vary the count by up to ±20% (80%–120% of the target) instead of padding or trimming the dialogue.',
+      'The dialogue alternates sides, starts with the AI and uses full, plausible, level-appropriate sentences with concrete details — no placeholders or stage directions.',
+      'Questions come from whoever would ask them in the real situation. When the learner is a job candidate, the AI interviewer asks; when the learner is a patient visiting a doctor, the learner asks about symptoms, causes and treatment. If the learner has the opposite role, the sides reverse.',
+      'The asking side uses concrete questions. The answering side responds in detail and adds useful facts instead of one-word filler.',
+      'In a custom conversation you control both sides verbatim. Its optional situation becomes context if you later continue through an AI-capable mode.',
+    ],
+    tips: [
+      'Put one required question or detail per line in Additional information so the generated outline can cover each one.',
+      'Use a custom conversation when you already have a script to practise — it always costs zero AI requests.',
+      'Mock conversations remain normal chats after creation, so you can continue sending messages and use the usual tools.',
+    ],
+    mode: 'serverless',
+    tryIt: { label: 'Create a mock conversation', route: 'MockConversation' },
+  },
+
   history: {
     id: 'history',
     title: 'History',
@@ -655,7 +712,7 @@ export const guideEntries: Record<GuideId, GuideEntry> = {
 
 /** Hub grouping, mirroring the Home hub's sections. */
 export const guideSections: GuideSection[] = [
-  { title: 'Conversations', ids: ['conversations', 'history'] },
+  { title: 'Conversations', ids: ['conversations', 'conversationModes', 'history'] },
   {
     title: 'Practice',
     ids: ['listening', 'speaking', 'writingJournal', 'sentences', 'wordBank', 'collectedWords'],

@@ -24,6 +24,8 @@ const ALL_ROUTES: (keyof MainStackParamList)[] = [
   'Home',
   'Chat',
   'NewConversation',
+  'MockConversation',
+  'CustomConversation',
   'History',
   'Settings',
   'Level',

@@ -1065,7 +1065,7 @@ consistent.**
 
 ## TASK-MC-012 — Guide entry
 
-Status: `[ ]`
+Status: `[x]`
 
 Priority: `P2`
 

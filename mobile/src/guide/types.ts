@@ -13,6 +13,7 @@ import type { MainStackParamList } from '../navigation/types';
 /** Identifier of one guide entry; `guideContent.ts` defines all of them. */
 export const GUIDE_IDS = [
   'conversations',
+  'conversationModes',
   'history',
   'listening',
   'speaking',
