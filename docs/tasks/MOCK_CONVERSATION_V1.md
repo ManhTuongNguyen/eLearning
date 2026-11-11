@@ -906,7 +906,7 @@ before designing the screen, and use `ScreenTitleBar` for the header.**
 
 ## TASK-MC-008 — Custom conversation builder screen
 
-Status: `[ ]`
+Status: `[x]`
 
 Priority: `P1`
 
