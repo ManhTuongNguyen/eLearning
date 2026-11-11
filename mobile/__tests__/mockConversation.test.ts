@@ -1,10 +1,21 @@
-import type { MockBrief, MockOutline, MockTurn } from '../src/conversation/mockBrief';
+import {
+  type MockBrief,
+  type MockOutline,
+  type MockTurn,
+  parseMockBriefJson,
+} from '../src/conversation/mockBrief';
+import { LocalConversationRepository } from '../src/db/conversationRepository';
+import { openLocalDatabase } from '../src/db/database';
+import type { SqlDriver } from '../src/db/driver';
+import { saveLearningProfile } from '../src/db/profileStore';
 import { LLMAvailabilityError } from '../src/serverless/errors';
 import {
+  createServerlessMockSession,
   generateMockConversation,
   MockGenerationError,
 } from '../src/serverless/mockConversation';
 import type { CompletionRequest, CompletionResult } from '../src/serverless/types';
+import { openSqlJsDriver } from '../testing/sqlJsDriver';
 
 const SHORT_BRIEF: MockBrief = {
   situation: 'I have a job interview for a frontend developer role.',
@@ -218,5 +229,96 @@ describe('generateMockConversation', () => {
     expect(
       new MockGenerationError('Readable failure', contractError as never),
     ).toBeInstanceOf(MockGenerationError);
+  });
+});
+
+describe('createServerlessMockSession', () => {
+  let db: SqlDriver;
+  let repository: LocalConversationRepository;
+
+  beforeEach(async () => {
+    db = await openLocalDatabase(() => openSqlJsDriver());
+    repository = new LocalConversationRepository(async () => db);
+  });
+
+  afterEach(async () => {
+    await db.close();
+  });
+
+  test('persists one mock session, its provenance and every generated turn', async () => {
+    await saveLearningProfile(db, 'B2');
+    const complete = scriptedComplete(
+      result(
+        conversationJson(8, {
+          title: 'Northstar Interview',
+          topic: 'A frontend candidate interviews at Northstar Labs.',
+        }),
+      ),
+    );
+
+    const created = await createServerlessMockSession(db, complete, { brief: SHORT_BRIEF });
+
+    expect(complete).toHaveBeenCalledTimes(1);
+    expect(created.session).toMatchObject({
+      kind: 'mock',
+      title: 'Northstar Interview',
+      topic: 'A frontend candidate interviews at Northstar Labs.',
+      topic_hint: SHORT_BRIEF.additionalInformation,
+      learning_level: 'B2',
+    });
+    expect(created.turns).toEqual(makeTurns(8));
+    expect(await repository.listSessions()).toHaveLength(1);
+    expect(
+      (await repository.listMessages(created.session.id)).map(message => ({
+        role: message.role,
+        content: message.content,
+      })),
+    ).toEqual(makeTurns(8));
+    expect(parseMockBriefJson(created.session.mock_brief_json)).toEqual({
+      brief: SHORT_BRIEF,
+      outline: null,
+      requests: 1,
+    });
+  });
+
+  test('generation failure leaves no session or message rows', async () => {
+    const complete = scriptedComplete(result('not json'), result('{"turns":[]}'));
+
+    await expect(
+      createServerlessMockSession(db, complete, { brief: SHORT_BRIEF }),
+    ).rejects.toBeInstanceOf(MockGenerationError);
+
+    await expect(repository.listSessions()).resolves.toEqual([]);
+    const messages = await db.execute('SELECT COUNT(*) AS n FROM messages');
+    expect(Number(messages.rows[0]?.n)).toBe(0);
+  });
+
+  test('AUTO reaches the prompt inference branch and is stored on the session', async () => {
+    await saveLearningProfile(db, 'AUTO');
+    const complete = scriptedComplete(result(conversationJson(8)));
+
+    const { session } = await createServerlessMockSession(db, complete, { brief: SHORT_BRIEF });
+
+    expect(session.learning_level).toBe('AUTO');
+    expect(complete.mock.calls[0]?.[0].messages[1]?.content).toContain(
+      "The learner's English level is unknown; infer an appropriate level",
+    );
+  });
+
+  test('long generation keeps the two-request budget and saving adds no provider call', async () => {
+    const brief = { ...SHORT_BRIEF, length: 20 };
+    const complete = scriptedComplete(
+      result(JSON.stringify(OUTLINE)),
+      result(conversationJson(20, {})),
+    );
+
+    const { session } = await createServerlessMockSession(db, complete, { brief });
+
+    expect(complete).toHaveBeenCalledTimes(2);
+    expect(parseMockBriefJson(session.mock_brief_json)).toEqual({
+      brief,
+      outline: OUTLINE,
+      requests: 2,
+    });
   });
 });

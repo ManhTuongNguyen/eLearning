@@ -20,6 +20,10 @@ import {
   parseMockOutline,
   requestsForLength,
 } from '../conversation/mockBrief';
+import { LocalConversationRepository } from '../db/conversationRepository';
+import type { SqlDriver } from '../db/driver';
+import { getLearningProfile } from '../db/profileStore';
+import type { LocalSession } from '../db/types';
 import type { CompletionRequest, CompletionResult } from './types';
 
 /** Narrow network seam injected by the caller. */
@@ -91,6 +95,40 @@ export async function generateMockConversation(
     outline,
     requests,
   };
+}
+
+/**
+ * Generate and atomically persist one mock session using the stored profile
+ * level. Generation finishes before the transaction begins, so either the
+ * complete dialogue is saved or the database remains unchanged.
+ */
+export async function createServerlessMockSession(
+  db: SqlDriver,
+  complete: CompleteFn,
+  input: { brief: MockBrief },
+): Promise<{ session: LocalSession; turns: MockTurn[] }> {
+  const profile = await getLearningProfile(db);
+  const generated = await generateMockConversation(complete, {
+    brief: input.brief,
+    level: profile.level,
+  });
+  const repository = new LocalConversationRepository(async () => db);
+  const { session } = await repository.createConversationWithMessages(
+    {
+      kind: 'mock',
+      title: generated.title,
+      topic: generated.topic,
+      topic_hint: input.brief.additionalInformation,
+      learning_level: profile.level,
+      mock_brief_json: JSON.stringify({
+        brief: input.brief,
+        outline: generated.outline,
+        requests: generated.requests,
+      }),
+    },
+    generated.turns,
+  );
+  return { session, turns: generated.turns };
 }
 
 /**

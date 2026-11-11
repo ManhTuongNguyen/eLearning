@@ -772,7 +772,7 @@ Priority: `P1`
 
 ## TASK-MC-005 — Persist a generated mock conversation
 
-Status: `[ ]`
+Status: `[x]`
 
 Priority: `P1`
 
