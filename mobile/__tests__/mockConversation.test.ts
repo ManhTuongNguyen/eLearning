@@ -123,6 +123,12 @@ describe('generateMockConversation', () => {
     [12, 1],
     [14, 2],
     [16, 2],
+    [18, 2],
+    [20, 2],
+    [22, 2],
+    [24, 2],
+    [26, 2],
+    [28, 2],
     [30, 2],
   ] as const)('length %s reports a %s-request generation path', async (length, requests) => {
     const outcomes =
@@ -137,6 +143,7 @@ describe('generateMockConversation', () => {
         level: 'A2',
       }),
     ).resolves.toMatchObject({ requests });
+    expect(complete).toHaveBeenCalledTimes(requests);
   });
 
   test('retries one contract-violating conversation response and returns the retry', async () => {
@@ -321,4 +328,18 @@ describe('createServerlessMockSession', () => {
       requests: 2,
     });
   });
+
+  test.each([11, 12, 14])(
+    'keeps and persists %s generated turns for an approximate target of 12',
+    async actualCount => {
+      const brief = { ...SHORT_BRIEF, length: 12 };
+      const complete = scriptedComplete(result(conversationJson(actualCount)));
+
+      const created = await createServerlessMockSession(db, complete, { brief });
+
+      expect(complete).toHaveBeenCalledTimes(1);
+      expect(created.turns).toHaveLength(actualCount);
+      expect(await repository.listMessages(created.session.id)).toHaveLength(actualCount);
+    },
+  );
 });

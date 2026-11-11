@@ -41,6 +41,7 @@ import type { SqlDriver, SqlParam } from '../src/db/driver';
 import * as nativeDriver from '../src/db/nativeDriver';
 import { saveApplicationMode } from '../src/mode/modeStorage';
 import { getRuntimeApplicationMode, setRuntimeApplicationMode } from '../src/mode/runtime';
+import { saveGrammarCheckEnabled } from '../src/preferences/grammarCheck';
 import * as openrouterClient from '../src/serverless/openrouterClient';
 import { saveServerlessConfig } from '../src/serverless/settings';
 import { getSpeechEngine } from '../src/tts/textToSpeech';
@@ -145,6 +146,21 @@ const IMPROVEMENT = {
   explanation: 'Added "doing" for a natural greeting.',
   severity: 'minor',
 };
+
+function detailedInterviewTurns(count: number) {
+  return Array.from({ length: count }, (_, index) => {
+    const turn = index + 1;
+    return index % 2 === 0
+      ? {
+          role: 'assistant',
+          content: `Interviewer turn ${turn}: Please describe a concrete example from your frontend experience?`,
+        }
+      : {
+          role: 'user',
+          content: `Candidate turn ${turn}: I built an accessible learning app and measured the result with user feedback.`,
+        };
+  });
+}
 
 interface CapturedAlertButton {
   text?: string;
@@ -263,6 +279,7 @@ beforeEach(async () => {
   // Server-flow journeys: pin the persisted mode because fresh installs
   // now default to serverless.
   await saveApplicationMode('server');
+  await saveGrammarCheckEnabled(false);
   setRuntimeApplicationMode('server');
   jest.clearAllMocks();
   mockedProfile.getProfile.mockResolvedValue({ level: 'AUTO' });
@@ -498,6 +515,150 @@ describe('TASK-117 serverless journey', () => {
     // And the selection sheet can never be reached through the UI.
     expect(screen.queryByTestId('chat-selection')).toBeNull();
 
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(xhrConstructorSpy).not.toHaveBeenCalled();
+  });
+
+  it('runs the generated mock conversation journey through Chat and History', async () => {
+    const fake = new FakeOpenRouterClient();
+    await bootConfiguredServerlessApp(fake);
+    await waitFor(() => expect(screen.getByTestId('home-screen')).toBeOnTheScreen());
+    await pressTop('home-open-chat');
+    await waitFor(() => expect(top('chat-screen')).toBeOnTheScreen());
+
+    await pressTop('chat-open-menu');
+    await waitFor(() => expect(top('conversation-menu-mock')).toBeOnTheScreen());
+    await pressTop('conversation-menu-mock');
+    await waitFor(() => expect(top('mock-conversation-screen')).toBeOnTheScreen());
+    await fireEvent.changeText(
+      top('mock-situation-input'),
+      'I am a frontend developer preparing for a job interview.',
+    );
+    await fireEvent.changeText(
+      top('mock-extra-input'),
+      'Ask about accessibility work and a difficult React project.',
+    );
+    await waitFor(() =>
+      expect(top('mock-generate').props.accessibilityState?.disabled).toBe(false),
+    );
+    const mockTurns = detailedInterviewTurns(11);
+    fake.enqueueComplete({
+      text: JSON.stringify({
+        title: 'Frontend interview rehearsal',
+        topic: 'A candidate rehearses a detailed frontend interview.',
+        turns: mockTurns,
+      }),
+      model: 'vendor/model-a',
+      finishReason: 'stop',
+      requestId: 'mock-conversation-1',
+    });
+    await pressTop('mock-generate');
+
+    await waitFor(() =>
+      expect(
+        within(top('chat-screen')).getByTestId('conversation-kind-badge-mock'),
+      ).toBeOnTheScreen(),
+    );
+    expect(within(top('chat-screen')).getAllByTestId(/^chat-message-/)).toHaveLength(11);
+    expect(within(top('chat-screen')).getByTestId('chat-composer')).toBeOnTheScreen();
+    expect(fake.completeRequests).toHaveLength(1);
+    expect(fake.completeRequests[0].messages[1].content).toMatch(
+      /job interview[\s\S]*AI is the interviewer/i,
+    );
+    const storedMock = await sqlRows('SELECT kind FROM sessions');
+    expect(storedMock).toEqual([{ kind: 'mock' }]);
+    expect(await sqlRows('SELECT id FROM messages ORDER BY sequence')).toHaveLength(11);
+
+    // The generated Chat replaced the form but an earlier Chat remains below
+    // it; pop both to return to Home, then verify History's title-line badge.
+    await pressTop('chat-back');
+    await pressTop('chat-back');
+    await waitFor(() => expect(screen.getByTestId('home-screen')).toBeOnTheScreen());
+    await pressTop('home-open-history');
+    await waitFor(() => expect(top('history-screen')).toBeOnTheScreen());
+    const row = await screen.findByTestId('history-item-1');
+    expect(within(row).getByTestId('conversation-kind-badge-mock')).toBeOnTheScreen();
+    expect(within(row).getByTestId('history-title-line-1')).toBeOnTheScreen();
+
+    // Mock conversations continue as normal chats after creation.
+    await pressTop('history-item-1');
+    await waitFor(() => expect(within(top('chat-screen')).getByTestId('chat-composer')).toBeOnTheScreen());
+    fake.enqueueStream({ type: 'success', deltas: ['Thanks for that detailed answer.'] });
+    await fireEvent.changeText(top('composer-input'), 'Could we practise one more question?');
+    await pressTop('chat-send');
+    await waitFor(() => expect(fake.streamRequests).toHaveLength(1));
+    expect(
+      within(top('chat-screen')).getByText('Could we practise one more question?'),
+    ).toBeOnTheScreen();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(xhrConstructorSpy).not.toHaveBeenCalled();
+  });
+
+  it('runs the zero-AI custom create, read-only Chat and edit journey', async () => {
+    const fake = new FakeOpenRouterClient();
+    // Even with background grammar checking enabled, custom sessions must
+    // remain zero-request conversations.
+    await saveGrammarCheckEnabled(true);
+    await bootConfiguredServerlessApp(fake);
+    await waitFor(() => expect(screen.getByTestId('home-screen')).toBeOnTheScreen());
+    await pressTop('home-open-chat');
+    await waitFor(() => expect(top('chat-screen')).toBeOnTheScreen());
+
+    await pressTop('chat-open-menu');
+    await waitFor(() => expect(top('conversation-menu-custom')).toBeOnTheScreen());
+    await pressTop('conversation-menu-custom');
+    await waitFor(() => expect(top('custom-conversation-screen')).toBeOnTheScreen());
+    await fireEvent.changeText(top('custom-title-input'), 'Hotel breakfast');
+    await fireEvent.changeText(top('custom-situation-input'), 'Ordering breakfast at a hotel');
+    await pressTop('custom-add-assistant');
+    await fireEvent.changeText(
+      top('custom-message-input--1'),
+      'Good morning. What would you like for breakfast?',
+    );
+    await pressTop('custom-add-user');
+    await fireEvent.changeText(
+      top('custom-message-input--2'),
+      'I would like scrambled eggs and toast, please.',
+    );
+    await pressTop('custom-save');
+
+    await waitFor(() =>
+      expect(
+        within(top('chat-screen')).getByTestId('conversation-kind-badge-custom'),
+      ).toBeOnTheScreen(),
+    );
+    expect(within(top('chat-screen')).queryByTestId('chat-composer')).toBeNull();
+    expect(within(top('chat-screen')).getByTestId('chat-edit-custom')).toBeOnTheScreen();
+    expect(fake.completeRequests).toHaveLength(0);
+    expect(fake.streamRequests).toHaveLength(0);
+    expect(await sqlRows('SELECT kind, title, topic FROM sessions')).toEqual([
+      {
+        kind: 'custom',
+        title: 'Hotel breakfast',
+        topic: 'Ordering breakfast at a hotel',
+      },
+    ]);
+
+    await pressTop('chat-edit-custom');
+    await waitFor(() => expect(top('custom-message-input-2')).toBeOnTheScreen());
+    await fireEvent.changeText(
+      top('custom-message-input-2'),
+      'I would like scrambled eggs, whole-wheat toast and orange juice, please.',
+    );
+    await pressTop('custom-save');
+    await waitFor(() =>
+      expect(
+        within(top('chat-screen')).getByText(
+          'I would like scrambled eggs, whole-wheat toast and orange juice, please.',
+        ),
+      ).toBeOnTheScreen(),
+    );
+    expect(within(top('chat-screen')).queryByTestId('chat-composer')).toBeNull();
+    expect(fake.completeRequests).toHaveLength(0);
+    expect(fake.streamRequests).toHaveLength(0);
+    expect(await sqlRows('SELECT id, kind, title FROM sessions')).toEqual([
+      { id: 1, kind: 'custom', title: 'Hotel breakfast' },
+    ]);
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(xhrConstructorSpy).not.toHaveBeenCalled();
   });

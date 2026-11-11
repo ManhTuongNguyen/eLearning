@@ -1098,7 +1098,7 @@ Priority: `P2`
 
 ## TASK-MC-013 — Final quality gates and regression audit
 
-Status: `[ ]`
+Status: `[x]`
 
 Priority: `P1`
 
