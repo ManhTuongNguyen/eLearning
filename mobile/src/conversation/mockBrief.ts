@@ -1,0 +1,426 @@
+/**
+ * Pure domain contract for generated mock conversations.
+ *
+ * This module owns normalization, prompt construction and provider-response
+ * parsing. It deliberately has no storage, clock, network or React dependency.
+ */
+import type { EnglishLevel } from '../api/profile';
+
+export const MOCK_MIN_MESSAGES = 8;
+export const MOCK_MAX_MESSAGES = 30;
+export const MOCK_LENGTH_STEP = 2;
+export const MOCK_DEFAULT_LENGTH = 12;
+export const MOCK_DIRECT_MAX_MESSAGES = 12;
+export const MOCK_TURN_TOLERANCE = 0.2;
+export const MOCK_MIN_AI_WORDS = 25;
+export const MOCK_MIN_LEARNER_WORDS = 12;
+export const MOCK_MAX_WORDS = 90;
+export const MOCK_MAX_EXTRA_INFO_CHARS = 600;
+export const MOCK_MAX_SITUATION_CHARS = 400;
+export const MOCK_REQUESTS_RETRY = 1;
+export const CUSTOM_MAX_MESSAGES = 40;
+
+export interface MockBrief {
+  /** The learner's situation/prompt, verbatim (trimmed). */
+  situation: string;
+  /** Questions or details the learner wants inside the dialogue (may be ''). */
+  additionalInformation: string;
+  /** Approximate, even target count within the supported slider range. */
+  length: number;
+}
+
+export interface MockOutline {
+  title: string;
+  scene: string;
+  learner_role: string;
+  ai_role: string;
+  goal: string;
+  question_asker: 'assistant' | 'user' | 'both';
+  beats: string[];
+  questions_to_cover: string[];
+}
+
+export interface MockTurn {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+/** Provenance shape stored opaquely on a generated mock session. */
+export interface StoredMockBrief {
+  brief: MockBrief;
+  outline: MockOutline | null;
+  requests: 1 | 2;
+}
+
+/** Learner-input validation failure. */
+export class MockBriefError extends Error {
+  readonly name = 'MockBriefError';
+}
+
+/** Provider output that does not satisfy the mock-conversation contract. */
+export class MockContractError extends Error {
+  readonly name = 'MockContractError';
+}
+
+/**
+ * Clamp a requested target to the supported range and nearest even value.
+ * Exact odd-number ties snap outward from the default, which keeps the
+ * specified slider examples deterministic (9 → 8 and 13 → 14).
+ */
+export function snapMockLength(value: number): number {
+  const finiteValue = Number.isFinite(value) ? value : MOCK_DEFAULT_LENGTH;
+  const clamped = Math.min(MOCK_MAX_MESSAGES, Math.max(MOCK_MIN_MESSAGES, finiteValue));
+  const lower = Math.floor(clamped / MOCK_LENGTH_STEP) * MOCK_LENGTH_STEP;
+  const upper = Math.ceil(clamped / MOCK_LENGTH_STEP) * MOCK_LENGTH_STEP;
+  const lowerDistance = clamped - lower;
+  const upperDistance = upper - clamped;
+
+  let snapped: number;
+  if (lowerDistance < upperDistance) {
+    snapped = lower;
+  } else if (upperDistance < lowerDistance) {
+    snapped = upper;
+  } else {
+    snapped = clamped < MOCK_DEFAULT_LENGTH ? lower : upper;
+  }
+  return Math.min(MOCK_MAX_MESSAGES, Math.max(MOCK_MIN_MESSAGES, snapped));
+}
+
+/** Normalize learner input into the only brief shape prompts may receive. */
+export function normalizeMockBrief(input: Partial<MockBrief>): MockBrief {
+  const situation = clampText(input.situation, MOCK_MAX_SITUATION_CHARS);
+  if (!situation) {
+    throw new MockBriefError('Enter a situation for the mock conversation.');
+  }
+  return {
+    situation,
+    additionalInformation: clampText(
+      input.additionalInformation,
+      MOCK_MAX_EXTRA_INFO_CHARS,
+    ),
+    length: snapMockLength(
+      typeof input.length === 'number' ? input.length : MOCK_DEFAULT_LENGTH,
+    ),
+  };
+}
+
+/** Visible request budget for a normalized target length. */
+export function requestsForLength(length: number): 1 | 2 {
+  return length <= MOCK_DIRECT_MAX_MESSAGES ? 1 : 2;
+}
+
+/** Strict JSON-only instruction for the outline request. */
+export function buildMockOutlineSystemPrompt(): string {
+  return (
+    'You plan detailed English-learning mock conversations. Respond with ONLY one JSON object, ' +
+    'with no markdown, code fences, prose, or extra text. Use English only. The exact shape is: ' +
+    '{"title":"short title","scene":"one-sentence scene","learner_role":"learner role",' +
+    '"ai_role":"AI role","goal":"practice goal","question_asker":"assistant|user|both",' +
+    '"beats":["ordered dialogue beat"],"questions_to_cover":["concrete question"]}.'
+  );
+}
+
+/** Build the learner-specific outline request. */
+export function buildMockOutlineUserPrompt(brief: MockBrief, level: EnglishLevel): string {
+  return [
+    'Plan a realistic, detailed mock conversation from the learner input below.',
+    levelInstruction(level),
+    `Situation (use verbatim): ${brief.situation}`,
+    `Additional information: ${brief.additionalInformation || 'None provided.'}`,
+    `Plan for approximately ${brief.length} alternating turns, starting with the AI.`,
+    questionFlowRule(),
+    'Set question_asker to the side that would naturally lead with questions. Put every item from ' +
+      'the additional information into questions_to_cover, phrased as a real question or concrete point.',
+  ].join('\n');
+}
+
+/** Strict JSON-only instruction for the dialogue request. */
+export function buildMockConversationSystemPrompt(): string {
+  return (
+    'You write detailed English-learning mock conversations. Respond with ONLY valid JSON and ' +
+    'nothing else: no markdown, code fences, commentary, or text outside the JSON. Use English only. ' +
+    'Return {"title":"short title","topic":"one-sentence scene summary","turns":[' +
+    '{"role":"assistant","content":"full spoken sentence"},' +
+    '{"role":"user","content":"full spoken sentence"}]}. ' +
+    'Use only the roles "assistant" and "user".'
+  );
+}
+
+/** Build the full detail-and-question-flow contract for dialogue generation. */
+export function buildMockConversationUserPrompt(
+  brief: MockBrief,
+  outline: MockOutline | null,
+  level: EnglishLevel,
+): string {
+  const tolerancePercent = Math.round(MOCK_TURN_TOLERANCE * 100);
+  const outlineInstruction = outline
+    ? [
+        'Follow this approved outline in order. Its question_asker controls which side leads:',
+        JSON.stringify(outline, null, 2),
+      ].join('\n')
+    : 'No outline was supplied; infer the roles, question asker, beats, and questions from the situation.';
+
+  return [
+    'Write a plausible, detailed spoken dialogue for this English learner.',
+    levelInstruction(level),
+    `Situation (use verbatim): ${brief.situation}`,
+    `Additional information: ${brief.additionalInformation || 'None provided.'}`,
+    `Write approximately ${brief.length} turns. This is a target, not a quota: stay within ±${tolerancePercent}% ` +
+      'when the situation naturally calls for a shorter or longer exchange. Return the generated count exactly; ' +
+      'never pad with filler or repeated turns merely to hit the target.',
+    'Roles must alternate strictly and the first turn must be the AI with role "assistant". Prefer ending on ' +
+      'the learner turn, but a natural closing AI line is acceptable.',
+    questionFlowRule(),
+    'The asking side must end its turns with a concrete question. The answering side must answer in detail, ' +
+      'add a fact of its own, and ask back only when a real person naturally would.',
+    `Every AI turn must contain ${MOCK_MIN_AI_WORDS}–${MOCK_MAX_WORDS} words; never use a bare “OK” or “Tell me more.”`,
+    `Every learner turn must contain ${MOCK_MIN_LEARNER_WORDS}–${MOCK_MAX_WORDS} words and sound plausible ` +
+      "as the learner's own language at the requested level.",
+    'Use concrete specifics such as names, places, numbers, times, and examples. Use full natural sentences. ' +
+      'No placeholders, no stage directions, no asterisks, no bullet lists, no meta commentary, and no duplicated phrasing.',
+    'Every item in Additional information must appear as a real question in the dialogue, spoken by the side ' +
+      'that would raise it in this situation; any factual point must be naturally incorporated into that question.',
+    outlineInstruction,
+  ].join('\n');
+}
+
+/** Decode and validate one provider-produced outline. */
+export function parseMockOutline(raw: string): MockOutline {
+  return normalizeOutline(extractJsonValue(raw));
+}
+
+/**
+ * Decode provider dialogue output and preserve every generated turn after
+ * contract validation. No target-count trimming or filler insertion occurs.
+ */
+export function parseMockConversation(raw: string, targetLength: number): MockTurn[] {
+  const payload = extractJsonValue(raw);
+  const rawTurns = Array.isArray(payload)
+    ? payload
+    : isRecord(payload) && Array.isArray(payload.turns)
+      ? payload.turns
+      : null;
+  if (!rawTurns) {
+    throw new MockContractError('Mock conversation response is missing a turns array.');
+  }
+
+  const turns: MockTurn[] = [];
+  for (let index = 0; index < rawTurns.length; index++) {
+    const entry = rawTurns[index];
+    if (isEmptyTurn(entry)) {
+      continue;
+    }
+    if (!isRecord(entry)) {
+      throw new MockContractError(`Mock conversation turn ${index + 1} must be an object.`);
+    }
+    const role = normalizeTurnRole(entry.role);
+    if (!role) {
+      throw new MockContractError(`Mock conversation turn ${index + 1} has an invalid role.`);
+    }
+    if (typeof entry.content !== 'string' || !entry.content.trim()) {
+      throw new MockContractError(
+        `Mock conversation turn ${index + 1} must have non-empty content.`,
+      );
+    }
+    turns.push({ role, content: entry.content.trim() });
+  }
+
+  if (turns.length === 0) {
+    throw new MockContractError('Mock conversation contains no usable turns.');
+  }
+  if (turns[0]?.role !== 'assistant') {
+    throw new MockContractError('Mock conversation must start with the assistant.');
+  }
+  for (let index = 1; index < turns.length; index++) {
+    if (turns[index]?.role === turns[index - 1]?.role) {
+      throw new MockContractError('Mock conversation roles must alternate.');
+    }
+  }
+  if (!isAcceptableTurnCount(turns.length, targetLength)) {
+    const { minimum, maximum } = turnCountBounds(targetLength);
+    throw new MockContractError(
+      `Mock conversation must contain between ${minimum} and ${maximum} turns.`,
+    );
+  }
+  return turns;
+}
+
+/** Whether an actual count falls inside the rounded ±20% target band. */
+export function isAcceptableTurnCount(actual: number, target: number): boolean {
+  const { minimum, maximum } = turnCountBounds(target);
+  return Number.isInteger(actual) && actual >= minimum && actual <= maximum;
+}
+
+/** Safely decode stored mock provenance; corrupt values never escape as errors. */
+export function parseMockBriefJson(raw: string | null | undefined): StoredMockBrief | null {
+  if (typeof raw !== 'string') {
+    return null;
+  }
+  const payload = extractJsonValue(raw);
+  if (!isRecord(payload) || !isRecord(payload.brief)) {
+    return null;
+  }
+  try {
+    const brief = normalizeMockBrief({
+      situation:
+        typeof payload.brief.situation === 'string' ? payload.brief.situation : undefined,
+      additionalInformation:
+        typeof payload.brief.additionalInformation === 'string'
+          ? payload.brief.additionalInformation
+          : undefined,
+      length: typeof payload.brief.length === 'number' ? payload.brief.length : undefined,
+    });
+    const outline = payload.outline === null ? null : normalizeOutline(payload.outline);
+    const requests = payload.requests;
+    if (requests !== 1 && requests !== 2) {
+      return null;
+    }
+    return { brief, outline, requests };
+  } catch {
+    return null;
+  }
+}
+
+function clampText(value: unknown, maximum: number): string {
+  return typeof value === 'string' ? value.trim().slice(0, maximum).trimEnd() : '';
+}
+
+function levelInstruction(level: EnglishLevel): string {
+  return level === 'AUTO'
+    ? "The learner's English level is unknown; infer an appropriate level from the situation and keep all language consistent with it."
+    : `The learner's English level is ${level} (CEFR); keep vocabulary and grammar at that level.`;
+}
+
+function questionFlowRule(): string {
+  return (
+    'Put questions on the side that would ask them in real life. In a job interview, the AI is the ' +
+    'interviewer and asks the learner about experience, skills, and motivation while the learner answers. ' +
+    "In a doctor's visit, the learner is the patient and asks the AI doctor about symptoms, causes, and treatment; " +
+    'the doctor answers and asks only short clarifying questions. In a negotiation or customer-support call, ' +
+    'both sides ask questions. In small talk or catching up, both sides may ask. Never force the AI to ask ' +
+    'when the real situation gives that role to the learner.'
+  );
+}
+
+function turnCountBounds(target: number): { minimum: number; maximum: number } {
+  return {
+    minimum: Math.round(target * (1 - MOCK_TURN_TOLERANCE)),
+    maximum: Math.round(target * (1 + MOCK_TURN_TOLERANCE)),
+  };
+}
+
+function normalizeOutline(payload: unknown): MockOutline {
+  if (!isRecord(payload)) {
+    throw new MockContractError('Mock outline response was not a JSON object.');
+  }
+  const title = normalizedText(payload.title);
+  const beats = normalizedStringList(payload.beats);
+  const questions = normalizedStringList(payload.questions_to_cover);
+  if (!title) {
+    throw new MockContractError('Mock outline is missing a title.');
+  }
+  if (beats.length === 0) {
+    throw new MockContractError('Mock outline needs at least one dialogue beat.');
+  }
+  if (questions.length === 0) {
+    throw new MockContractError('Mock outline needs at least one question to cover.');
+  }
+  return {
+    title,
+    scene: normalizedText(payload.scene),
+    learner_role: normalizedText(payload.learner_role),
+    ai_role: normalizedText(payload.ai_role),
+    goal: normalizedText(payload.goal),
+    question_asker: normalizeQuestionAsker(payload.question_asker),
+    beats,
+    questions_to_cover: questions,
+  };
+}
+
+function normalizeQuestionAsker(value: unknown): MockOutline['question_asker'] {
+  const asker = normalizedText(value).toLowerCase();
+  if (asker === 'assistant' || asker === 'interviewer' || asker === 'ai') {
+    return 'assistant';
+  }
+  if (asker === 'user' || asker === 'patient' || asker === 'learner' || asker === 'me') {
+    return 'user';
+  }
+  return 'both';
+}
+
+function normalizeTurnRole(value: unknown): MockTurn['role'] | null {
+  const role = normalizedText(value).toLowerCase();
+  if (role === 'assistant' || role === 'ai' || role === 'tutor') {
+    return 'assistant';
+  }
+  if (role === 'user' || role === 'learner' || role === 'me') {
+    return 'user';
+  }
+  return null;
+}
+
+function normalizedText(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+function normalizedStringList(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value
+        .filter((item): item is string => typeof item === 'string')
+        .map(item => item.trim())
+        .filter(Boolean)
+    : [];
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isEmptyTurn(value: unknown): boolean {
+  return (
+    value === null ||
+    value === undefined ||
+    (typeof value === 'string' && !value.trim()) ||
+    (isRecord(value) && Object.keys(value).length === 0)
+  );
+}
+
+/** Parse plain, fenced or prose-wrapped JSON objects/arrays. */
+function extractJsonValue(text: string): unknown {
+  const trimmed = text.trim();
+  const direct = tryParseJson(trimmed);
+  if (direct !== undefined) {
+    return direct;
+  }
+
+  const fenceMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
+  if (fenceMatch?.[1]) {
+    const fenced = tryParseJson(fenceMatch[1].trim());
+    if (fenced !== undefined) {
+      return fenced;
+    }
+  }
+
+  for (const [open, close] of [
+    ['{', '}'],
+    ['[', ']'],
+  ] as const) {
+    const start = trimmed.indexOf(open);
+    const end = trimmed.lastIndexOf(close);
+    if (start !== -1 && end > start) {
+      const embedded = tryParseJson(trimmed.slice(start, end + 1));
+      if (embedded !== undefined) {
+        return embedded;
+      }
+    }
+  }
+  return null;
+}
+
+function tryParseJson(text: string): unknown | undefined {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}

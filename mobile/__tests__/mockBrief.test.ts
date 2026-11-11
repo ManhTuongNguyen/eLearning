@@ -1,0 +1,266 @@
+import {
+  buildMockConversationSystemPrompt,
+  buildMockConversationUserPrompt,
+  buildMockOutlineSystemPrompt,
+  buildMockOutlineUserPrompt,
+  isAcceptableTurnCount,
+  MOCK_MAX_EXTRA_INFO_CHARS,
+  MOCK_MAX_SITUATION_CHARS,
+  MOCK_MAX_WORDS,
+  MOCK_MIN_AI_WORDS,
+  MOCK_MIN_LEARNER_WORDS,
+  MockBriefError,
+  MockContractError,
+  type MockOutline,
+  normalizeMockBrief,
+  parseMockBriefJson,
+  parseMockConversation,
+  parseMockOutline,
+  requestsForLength,
+  snapMockLength,
+} from '../src/conversation/mockBrief';
+
+const OUTLINE: MockOutline = {
+  title: 'Frontend Developer Interview',
+  scene: 'A candidate interviews for a frontend developer role.',
+  learner_role: 'candidate',
+  ai_role: 'interviewer',
+  goal: 'Explain experience and ask informed questions.',
+  question_asker: 'assistant',
+  beats: ['Introductions', 'Recent project', 'Technical challenge'],
+  questions_to_cover: ['What did you build?', 'How did you solve the hardest problem?'],
+};
+
+function turns(count: number): Array<{ role: 'assistant' | 'user'; content: string }> {
+  return Array.from({ length: count }, (_, index) => ({
+    role: index % 2 === 0 ? 'assistant' : 'user',
+    content: `Detailed turn ${index + 1}`,
+  }));
+}
+
+describe('mock brief normalization', () => {
+  test.each([
+    [7, 8],
+    [9, 8],
+    [13, 14],
+    [29, 30],
+    [31, 30],
+    [4, 8],
+  ])('snapMockLength(%s) returns %s', (input, expected) => {
+    expect(snapMockLength(input)).toBe(expected);
+  });
+
+  test('trims, clamps and snaps learner input', () => {
+    const normalized = normalizeMockBrief({
+      situation: `  ${'s'.repeat(MOCK_MAX_SITUATION_CHARS + 20)}  `,
+      additionalInformation: `  ${'q'.repeat(MOCK_MAX_EXTRA_INFO_CHARS + 20)}  `,
+      length: 13,
+    });
+
+    expect(normalized.situation).toHaveLength(MOCK_MAX_SITUATION_CHARS);
+    expect(normalized.additionalInformation).toHaveLength(MOCK_MAX_EXTRA_INFO_CHARS);
+    expect(normalized.length).toBe(14);
+  });
+
+  test('rejects an empty situation with a typed readable error', () => {
+    expect(() =>
+      normalizeMockBrief({ situation: '   ', additionalInformation: '', length: 12 }),
+    ).toThrow(MockBriefError);
+    expect(() =>
+      normalizeMockBrief({ situation: '   ', additionalInformation: '', length: 12 }),
+    ).toThrow('Enter a situation');
+  });
+
+  test.each([
+    [8, 1],
+    [12, 1],
+    [14, 2],
+    [30, 2],
+  ] as const)('requestsForLength(%s) returns %s', (length, requests) => {
+    expect(requestsForLength(length)).toBe(requests);
+  });
+});
+
+describe('mock prompt builders', () => {
+  const brief = {
+    situation: 'I have a job interview at Northstar Labs tomorrow.',
+    additionalInformation: 'Ask about my React project and salary expectations.',
+    length: 20,
+  };
+
+  test('system prompts demand JSON only', () => {
+    expect(buildMockOutlineSystemPrompt()).toMatch(/ONLY one JSON object/i);
+    expect(buildMockOutlineSystemPrompt()).toMatch(/no markdown/i);
+    expect(buildMockConversationSystemPrompt()).toMatch(/ONLY valid JSON/i);
+    expect(buildMockConversationSystemPrompt()).toContain('"turns"');
+  });
+
+  test('outline prompt carries level, situation and question-flow examples', () => {
+    const prompt = buildMockOutlineUserPrompt(brief, 'B2');
+    expect(prompt).toContain(brief.situation);
+    expect(prompt).toContain(brief.additionalInformation);
+    expect(prompt).toContain('B2');
+    expect(prompt).toMatch(/job interview[\s\S]*AI is the interviewer/i);
+    expect(prompt).toMatch(/doctor's visit[\s\S]*learner is the patient/i);
+  });
+
+  test('generation prompt states every detail rule and embeds the outline', () => {
+    const prompt = buildMockConversationUserPrompt(brief, OUTLINE, 'B2');
+    expect(prompt).toContain(brief.situation);
+    expect(prompt).toContain(brief.additionalInformation);
+    expect(prompt).toContain('approximately 20 turns');
+    expect(prompt).toContain('±20%');
+    expect(prompt).toMatch(/target, not a quota/i);
+    expect(prompt).toMatch(/never pad with filler/i);
+    expect(prompt).toMatch(/alternate strictly/i);
+    expect(prompt).toMatch(/first turn must be the AI/i);
+    expect(prompt).toContain(`${MOCK_MIN_AI_WORDS}–${MOCK_MAX_WORDS}`);
+    expect(prompt).toContain(`${MOCK_MIN_LEARNER_WORDS}–${MOCK_MAX_WORDS}`);
+    expect(prompt).toMatch(/No placeholders, no stage directions/i);
+    expect(prompt).toMatch(/Every item in Additional information/i);
+    expect(prompt).toMatch(/job interview[\s\S]*AI is the interviewer/i);
+    expect(prompt).toMatch(/doctor's visit[\s\S]*learner is the patient/i);
+    expect(prompt).toContain('"question_asker": "assistant"');
+    expect(prompt).toContain('Recent project');
+    expect(prompt).toContain('What did you build?');
+  });
+
+  test('AUTO asks for inference while a concrete level is named', () => {
+    expect(buildMockConversationUserPrompt(brief, null, 'AUTO')).toContain(
+      "The learner's English level is unknown; infer an appropriate level",
+    );
+    expect(buildMockConversationUserPrompt(brief, null, 'C1')).toContain(
+      "The learner's English level is C1",
+    );
+  });
+});
+
+describe('mock provenance parsing', () => {
+  test('round-trips a stored brief, outline and request budget', () => {
+    const stored = {
+      brief: {
+        situation: 'A job interview',
+        additionalInformation: 'Discuss a recent project.',
+        length: 20,
+      },
+      outline: OUTLINE,
+      requests: 2 as const,
+    };
+    expect(parseMockBriefJson(JSON.stringify(stored))).toEqual(stored);
+  });
+
+  test.each(['not json', '[]', 'null', '"text"'])('returns null for %s', raw => {
+    expect(parseMockBriefJson(raw)).toBeNull();
+  });
+});
+
+describe('mock outline parsing', () => {
+  const rawOutline = {
+    ...OUTLINE,
+    title: '  Frontend Developer Interview  ',
+    beats: ['Introductions', ' ', 'Technical challenge'],
+    questions_to_cover: ['What did you build?', ''],
+    extra: 'ignored',
+  };
+
+  test.each([
+    JSON.stringify(rawOutline),
+    `\`\`\`json\n${JSON.stringify(rawOutline)}\n\`\`\``,
+    `Here is the requested plan:\n${JSON.stringify(rawOutline)}\nI hope this helps.`,
+  ])('accepts plain, fenced and prose-wrapped JSON', raw => {
+    expect(parseMockOutline(raw)).toEqual({
+      ...OUTLINE,
+      title: 'Frontend Developer Interview',
+      beats: ['Introductions', 'Technical challenge'],
+      questions_to_cover: ['What did you build?'],
+    });
+  });
+
+  test.each([
+    ['interviewer', 'assistant'],
+    ['ai', 'assistant'],
+    ['patient', 'user'],
+    ['learner', 'user'],
+    ['me', 'user'],
+    [undefined, 'both'],
+    ['unknown', 'both'],
+  ] as const)('normalizes question_asker %s to %s', (value, expected) => {
+    expect(parseMockOutline(JSON.stringify({ ...OUTLINE, question_asker: value }))).toMatchObject({
+      question_asker: expected,
+    });
+  });
+
+  test.each([
+    { ...OUTLINE, title: '' },
+    { ...OUTLINE, beats: [] },
+    { ...OUTLINE, questions_to_cover: [' '] },
+  ])('rejects a missing required contract field', payload => {
+    expect(() => parseMockOutline(JSON.stringify(payload))).toThrow(MockContractError);
+  });
+});
+
+describe('mock conversation parsing', () => {
+  test('accepts object and bare-array payloads and normalizes role synonyms', () => {
+    const payload = turns(8).map((turn, index) => ({
+      role: index % 2 === 0 ? 'ai' : 'learner',
+      content: `  ${turn.content}  `,
+    }));
+
+    expect(parseMockConversation(JSON.stringify({ turns: payload }), 8)).toEqual(turns(8));
+    expect(parseMockConversation(JSON.stringify(payload), 8)).toEqual(turns(8));
+  });
+
+  test('drops wholly empty turn entries', () => {
+    const payload: unknown[] = turns(8);
+    payload.splice(2, 0, null, '', {});
+    expect(parseMockConversation(JSON.stringify({ turns: payload }), 8)).toEqual(turns(8));
+  });
+
+  test('keeps an in-band count exactly as generated', () => {
+    const generated = turns(9);
+    expect(parseMockConversation(JSON.stringify({ turns: generated }), 8)).toEqual(generated);
+  });
+
+  test('rejects a dialogue that does not start with assistant', () => {
+    const payload = turns(8);
+    payload[0] = { role: 'user', content: 'Learner starts' };
+    expect(() => parseMockConversation(JSON.stringify(payload), 8)).toThrow(/start with the assistant/i);
+  });
+
+  test('rejects non-alternating roles', () => {
+    const payload = turns(8);
+    payload[3] = { role: 'assistant', content: 'Repeated assistant' };
+    expect(() => parseMockConversation(JSON.stringify(payload), 8)).toThrow(/alternate/i);
+  });
+
+  test('rejects an explicit empty content field', () => {
+    const payload = turns(8);
+    payload[2] = { role: 'assistant', content: '  ' };
+    expect(() => parseMockConversation(JSON.stringify(payload), 8)).toThrow(/non-empty content/i);
+  });
+
+  test.each([5, 11])('rejects %s turns for a target of 8', count => {
+    expect(() => parseMockConversation(JSON.stringify(turns(count)), 8)).toThrow(
+      MockContractError,
+    );
+  });
+
+  test('rejects unparseable text', () => {
+    expect(() => parseMockConversation('This is not JSON.', 8)).toThrow(MockContractError);
+  });
+});
+
+describe('turn-count tolerance', () => {
+  test.each([
+    [20, 16, true],
+    [20, 24, true],
+    [20, 15, false],
+    [20, 25, false],
+    [8, 6, true],
+    [8, 10, true],
+    [8, 5, false],
+    [8, 11, false],
+  ])('target %s with actual %s is %s', (target, actual, expected) => {
+    expect(isAcceptableTurnCount(actual, target)).toBe(expected);
+  });
+});

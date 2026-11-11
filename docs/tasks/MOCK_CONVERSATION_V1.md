@@ -666,7 +666,7 @@ Priority: `P1`
 
 ## TASK-MC-003 — Mock brief, length model, prompts and parsers
 
-Status: `[ ]`
+Status: `[x]`
 
 Priority: `P1`
 
