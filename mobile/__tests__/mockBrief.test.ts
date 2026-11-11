@@ -101,7 +101,9 @@ describe('mock prompt builders', () => {
     expect(prompt).toContain(brief.additionalInformation);
     expect(prompt).toContain('B2');
     expect(prompt).toMatch(/job interview[\s\S]*AI is the interviewer/i);
+    expect(prompt).toMatch(/learner is the interviewer[\s\S]*reverse/i);
     expect(prompt).toMatch(/doctor's visit[\s\S]*learner is the patient/i);
+    expect(prompt).toMatch(/learner is the doctor[\s\S]*reverse/i);
   });
 
   test('generation prompt states every detail rule and embeds the outline', () => {
@@ -119,7 +121,9 @@ describe('mock prompt builders', () => {
     expect(prompt).toMatch(/No placeholders, no stage directions/i);
     expect(prompt).toMatch(/Every item in Additional information/i);
     expect(prompt).toMatch(/job interview[\s\S]*AI is the interviewer/i);
+    expect(prompt).toMatch(/learner is the interviewer[\s\S]*reverse/i);
     expect(prompt).toMatch(/doctor's visit[\s\S]*learner is the patient/i);
+    expect(prompt).toMatch(/learner is the doctor[\s\S]*reverse/i);
     expect(prompt).toContain('"question_asker": "assistant"');
     expect(prompt).toContain('Recent project');
     expect(prompt).toContain('What did you build?');
@@ -177,11 +181,13 @@ describe('mock outline parsing', () => {
   });
 
   test.each([
-    ['interviewer', 'assistant'],
     ['ai', 'assistant'],
-    ['patient', 'user'],
+    ['tutor', 'assistant'],
     ['learner', 'user'],
     ['me', 'user'],
+    ['interviewer', 'both'],
+    ['doctor', 'both'],
+    ['patient', 'both'],
     [undefined, 'both'],
     ['unknown', 'both'],
   ] as const)('normalizes question_asker %s to %s', (value, expected) => {

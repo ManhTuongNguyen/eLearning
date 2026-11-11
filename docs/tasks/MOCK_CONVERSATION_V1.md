@@ -253,6 +253,8 @@ export interface MockOutline {
    * "I have a job interview" → 'assistant' (the AI interviews the learner).
    * "I am going to the doctor" → 'user' (the learner asks the doctor).
    * Negotiation, small talk, catching up → 'both'.
+   * These are contextual examples, not fixed role-name mappings: if the learner is
+   *   the interviewer or doctor, the sides reverse.
    */
   question_asker: 'assistant' | 'user' | 'both';
   beats: string[];
@@ -308,10 +310,12 @@ export interface MockTurn {
   - when an outline is supplied, its beats and questions drive the order.
 - `parseMockOutline(raw)` — tolerates fenced/prose-wrapped JSON (reuse the
   `extractJsonObject` technique from `serverless/topicGeneration.ts`); normalizes
-  strings, drops empty beats, coerces `question_asker` (`'interviewer'`/`'ai'` →
-  `'assistant'`, `'patient'`/`'learner'`/`'me'` → `'user'`, anything else or missing →
-  `'both'`), and treats a missing/empty `title`, `beats` or `questions_to_cover` as a
-  contract violation (`MockContractError`).
+  strings, drops empty beats, and coerces only explicit side aliases for
+  `question_asker` (`'assistant'`/`'ai'`/`'tutor'` → `'assistant'`,
+  `'user'`/`'learner'`/`'me'` → `'user'`, anything else or missing → `'both'`). Semantic
+  role names such as `'interviewer'`, `'doctor'` and `'patient'` are contextual and
+  therefore never mapped to a fixed side. A missing/empty `title`, `beats` or
+  `questions_to_cover` is a contract violation (`MockContractError`).
 - `parseMockConversation(raw, targetLength)` — returns `MockTurn[]`; accepts a bare
   array or `{ "turns": [...] }`, coerces `'ai'`/`'assistant'`/`'tutor'` to `assistant`
   and `'learner'`/`'user'`/`'me'` to `user`, trims each turn's whitespace (never its
@@ -710,8 +714,9 @@ Priority: `P1`
   malformed JSON and a non-object payload return `null` without throwing.
 - `parseMockOutline`: valid JSON; fenced JSON; prose-wrapped JSON; missing title / empty
   beats / empty questions raise a contract error; extra fields ignored;
-  `question_asker` normalizes (`'interviewer'` → `'assistant'`, `'patient'` → `'user'`,
-  missing → `'both'`).
+  `question_asker` normalizes explicit side aliases (`'ai'` → `'assistant'`, `'learner'`
+  → `'user'`), while semantic role names (`'interviewer'`, `'doctor'`, `'patient'`) and
+  missing values normalize to `'both'` rather than assuming which side the learner is.
 - `parseMockConversation`: valid `{ "turns": [...] }`; bare array; `'ai'`/`'learner'`
   role synonyms normalized; empty turns dropped; non-alternating roles rejected;
   a conversation not starting with `assistant` rejected; an empty `content` rejected;

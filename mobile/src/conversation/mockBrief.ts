@@ -45,6 +45,13 @@ export interface MockTurn {
   content: string;
 }
 
+/** Validated conversation payload, including optional display metadata. */
+export interface ParsedMockConversation {
+  title: string;
+  topic: string;
+  turns: MockTurn[];
+}
+
 /** Provenance shape stored opaquely on a generated mock session. */
 export interface StoredMockBrief {
   brief: MockBrief;
@@ -194,6 +201,14 @@ export function parseMockOutline(raw: string): MockOutline {
  * contract validation. No target-count trimming or filler insertion occurs.
  */
 export function parseMockConversation(raw: string, targetLength: number): MockTurn[] {
+  return parseMockConversationPayload(raw, targetLength).turns;
+}
+
+/** Parse turns plus optional title/topic metadata from the same provider payload. */
+export function parseMockConversationPayload(
+  raw: string,
+  targetLength: number,
+): ParsedMockConversation {
   const payload = extractJsonValue(raw);
   const rawTurns = Array.isArray(payload)
     ? payload
@@ -242,7 +257,11 @@ export function parseMockConversation(raw: string, targetLength: number): MockTu
       `Mock conversation must contain between ${minimum} and ${maximum} turns.`,
     );
   }
-  return turns;
+  return {
+    title: isRecord(payload) ? normalizedText(payload.title) : '',
+    topic: isRecord(payload) ? normalizedText(payload.topic) : '',
+    turns,
+  };
 }
 
 /** Whether an actual count falls inside the rounded ±20% target band. */
@@ -293,10 +312,12 @@ function levelInstruction(level: EnglishLevel): string {
 
 function questionFlowRule(): string {
   return (
-    'Put questions on the side that would ask them in real life. In a job interview, the AI is the ' +
-    'interviewer and asks the learner about experience, skills, and motivation while the learner answers. ' +
-    "In a doctor's visit, the learner is the patient and asks the AI doctor about symptoms, causes, and treatment; " +
-    'the doctor answers and asks only short clarifying questions. In a negotiation or customer-support call, ' +
+    "First infer each side's real-life role from the learner's exact situation; role names never belong to a " +
+    'fixed app side. When the learner says they have a job interview, the AI is the interviewer and asks about ' +
+    'experience, skills, and motivation while the learner answers; if the learner is the interviewer, reverse ' +
+    "those sides. When the learner says they are going to a doctor's visit, the learner is the patient and asks " +
+    'the AI doctor about symptoms, causes, and treatment, while the doctor answers and asks only short clarifying ' +
+    'questions; if the learner is the doctor, reverse those sides. In a negotiation or customer-support call, ' +
     'both sides ask questions. In small talk or catching up, both sides may ask. Never force the AI to ask ' +
     'when the real situation gives that role to the learner.'
   );
@@ -339,10 +360,10 @@ function normalizeOutline(payload: unknown): MockOutline {
 
 function normalizeQuestionAsker(value: unknown): MockOutline['question_asker'] {
   const asker = normalizedText(value).toLowerCase();
-  if (asker === 'assistant' || asker === 'interviewer' || asker === 'ai') {
+  if (asker === 'assistant' || asker === 'ai' || asker === 'tutor') {
     return 'assistant';
   }
-  if (asker === 'user' || asker === 'patient' || asker === 'learner' || asker === 'me') {
+  if (asker === 'user' || asker === 'learner' || asker === 'me') {
     return 'user';
   }
   return 'both';
