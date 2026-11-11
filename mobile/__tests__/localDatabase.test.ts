@@ -6,7 +6,7 @@
  * per-entity CRUD, cascade deletes and constraint enforcement.
  */
 import { getLocalDatabase, openLocalDatabase, resetLocalDatabase } from '../src/db/database';
-import type { SqlDriver } from '../src/db/driver';
+import type { SqlDriver, SqlExecutor } from '../src/db/driver';
 import {
   getMessage,
   insertMessage,
@@ -51,10 +51,38 @@ describe('migrations (TASK-081)', () => {
     await migrateDatabase(db);
 
     expect(await userVersion(db)).toBe(SCHEMA_VERSION);
+    expect(SCHEMA_VERSION).toBe(15);
     const tables = await tableNames(db);
     for (const expected of ['learning_profile', 'settings', 'sessions', 'messages', 'summaries']) {
       expect(tables).toContain(expected);
     }
+    const sessionColumns = await db.execute('PRAGMA table_info(sessions)');
+    expect(sessionColumns.rows.map(row => row.name)).toEqual(
+      expect.arrayContaining(['kind', 'mock_brief_json']),
+    );
+    const indexes = await db.execute(
+      "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'sessions'",
+    );
+    expect(indexes.rows.map(row => row.name)).toContain('idx_sessions_kind');
+    await db.close();
+  });
+
+  test('a version-14 database upgrades existing sessions to chat without data loss', async () => {
+    const db = await openSqlJsDriver();
+    await migrateDatabase(db, MIGRATIONS.slice(0, 14));
+    const inserted = await db.execute(
+      `INSERT INTO sessions (title, topic, topic_hint, learning_level, created_at, updated_at)
+       VALUES ('Legacy chat', 'travel', '', 'B1', 'created', 'updated')`,
+    );
+
+    await migrateDatabase(db);
+
+    expect(await userVersion(db)).toBe(15);
+    await expect(getSession(db, Number(inserted.insertId))).resolves.toMatchObject({
+      title: 'Legacy chat',
+      kind: 'chat',
+      mock_brief_json: null,
+    });
     await db.close();
   });
 
@@ -147,6 +175,8 @@ describe('session store (TASK-081)', () => {
     expect(created.topic).toBe('');
     expect(created.topic_hint).toBe('travel');
     expect(created.learning_level).toBe('A1');
+    expect(created.kind).toBe('chat');
+    expect(created.mock_brief_json).toBeNull();
     expect(created.created_at).not.toBe('');
 
     const stored = await getSession(db, created.id);
@@ -154,6 +184,8 @@ describe('session store (TASK-081)', () => {
       id: created.id,
       title: 'New conversation',
       topic_hint: 'travel',
+      kind: 'chat',
+      mock_brief_json: null,
     });
     expect(await getSession(db, 99999)).toBeNull();
   });
@@ -163,11 +195,48 @@ describe('session store (TASK-081)', () => {
       title: 'Airport small talk',
       topic: 'Talking with strangers at an airport',
       learning_level: 'B2',
+      kind: 'mock',
+      mock_brief_json: '{not valid json',
     });
 
     expect(await getSession(db, created.id)).toMatchObject({
       title: 'Airport small talk',
       learning_level: 'B2',
+      kind: 'mock',
+      mock_brief_json: '{not valid json',
+    });
+
+    const custom = await insertSession(db, { title: 'My dialogue', kind: 'custom' });
+    expect(await getSession(db, custom.id)).toMatchObject({
+      kind: 'custom',
+      mock_brief_json: null,
+    });
+  });
+
+  test('unknown stored session kinds safely read as chat', async () => {
+    const executor: SqlExecutor = {
+      execute: jest.fn().mockResolvedValue({
+        rows: [
+          {
+            id: 7,
+            title: 'Future kind',
+            topic: '',
+            topic_hint: '',
+            learning_level: 'A1',
+            kind: 'future-kind',
+            mock_brief_json: 'opaque',
+            created_at: 'created',
+            updated_at: 'updated',
+          },
+        ],
+        rowsAffected: 0,
+        insertId: null,
+      }),
+    };
+
+    await expect(getSession(executor, 7)).resolves.toMatchObject({
+      kind: 'chat',
+      mock_brief_json: 'opaque',
     });
   });
 

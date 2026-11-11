@@ -14,6 +14,9 @@ export type LocalMessageRole = 'user' | 'assistant';
 
 export type LocalMessageStatus = 'pending' | 'complete' | 'failed';
 
+/** Behaviour of a locally stored conversation. */
+export type SessionKind = 'chat' | 'mock' | 'custom';
+
 /** One conversation session stored on-device for serverless mode. */
 export interface LocalSession {
   id: number;
@@ -21,6 +24,9 @@ export interface LocalSession {
   topic: string;
   topic_hint: string;
   learning_level: EnglishLevel;
+  kind: SessionKind;
+  /** Opaque mock-generation provenance; parsed only by the mock module. */
+  mock_brief_json: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -31,6 +37,9 @@ export interface NewLocalSession {
   topic?: string;
   topic_hint?: string;
   learning_level?: EnglishLevel;
+  kind?: SessionKind;
+  /** Opaque mock-generation provenance; null for ordinary conversations. */
+  mock_brief_json?: string | null;
 }
 
 /** One chat message belonging to a local session. */

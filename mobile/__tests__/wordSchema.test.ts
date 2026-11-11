@@ -92,8 +92,8 @@ describe('word bank schema (TASK-WB-001)', () => {
     const db = await openSqlJsDriver();
     await migrateDatabase(db);
 
-    expect(SCHEMA_VERSION).toBe(14);
-    expect(await userVersion(db)).toBe(14);
+    expect(SCHEMA_VERSION).toBe(15);
+    expect(await userVersion(db)).toBe(15);
 
     const tables = await schemaNames(db, 'table');
     expect(tables).toEqual(

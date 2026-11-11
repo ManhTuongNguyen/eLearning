@@ -128,8 +128,8 @@ describe('clearLocalData (TASK-094)', () => {
     const db = await openLocalDatabase(() => openSqlJsDriver());
 
     // Create sessions with messages and summaries
-    const session1 = await insertSession(db, { title: 'First chat' });
-    const session2 = await insertSession(db, { title: 'Second chat' });
+    const session1 = await insertSession(db, { title: 'Generated mock', kind: 'mock' });
+    const session2 = await insertSession(db, { title: 'My dialogue', kind: 'custom' });
 
     await insertMessage(db, { session_id: session1.id, role: 'user', content: 'hello' });
     await insertMessage(db, { session_id: session1.id, role: 'assistant', content: 'hi there' });

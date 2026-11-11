@@ -16,7 +16,8 @@ import type { SqlDriver, SqlExecutor } from './driver';
  * Clear all serverless local data.
  *
  * Deletes:
- * - All conversation sessions, messages, and summaries (cascade via FKs)
+ * - All chat, mock and custom conversation sessions, messages, and summaries
+ *   (cascade via FKs)
  * - All sentence topics, sentences and their review log (TASK-SENT-014)
  * - All word topics, words and their review log (WORD_BANK_V1 TASK-WB-015),
  *   except the seeded collected-words topic, which survives empty

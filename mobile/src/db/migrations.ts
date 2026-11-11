@@ -623,6 +623,18 @@ const MIGRATION_014: readonly string[] = [
 ];
 
 /**
+ * v15 — conversation kinds and generated-mock provenance (MOCK_CONVERSATION_V1).
+ * Existing sessions take the `chat` default; mock provenance stays opaque JSON
+ * at the database layer and is nullable for normal/custom conversations.
+ */
+const MIGRATION_015: readonly string[] = [
+  `ALTER TABLE sessions ADD COLUMN kind TEXT NOT NULL DEFAULT 'chat'
+     CHECK (kind IN ('chat', 'mock', 'custom'))`,
+  `ALTER TABLE sessions ADD COLUMN mock_brief_json TEXT`,
+  `CREATE INDEX idx_sessions_kind ON sessions (kind)`,
+];
+
+/**
  * Ordered migration list; length is the current schema version. Append new
  * entries — never edit shipped ones.
  */
@@ -641,6 +653,7 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
   MIGRATION_012,
   MIGRATION_013,
   MIGRATION_014,
+  MIGRATION_015,
 ];
 
 export const SCHEMA_VERSION: number = MIGRATIONS.length;

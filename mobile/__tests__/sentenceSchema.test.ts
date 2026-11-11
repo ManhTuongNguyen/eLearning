@@ -13,7 +13,7 @@
 import type { SqlDriver } from '../src/db/driver';
 import { insertMessage, listMessages } from '../src/db/messageStore';
 import { MIGRATIONS, migrateDatabase, SCHEMA_VERSION } from '../src/db/migrations';
-import { insertSession, listSessions } from '../src/db/sessionStore';
+import { listSessions } from '../src/db/sessionStore';
 import { openSqlJsDriver } from '../testing/sqlJsDriver';
 
 const NOW = '2026-10-19T09:00:00.000Z';
@@ -64,8 +64,8 @@ describe('sentence schema (TASK-SENT-003, TASK-SENT-015)', () => {
     const db = await openSqlJsDriver();
     await migrateDatabase(db);
 
-    expect(SCHEMA_VERSION).toBe(14);
-    expect(await userVersion(db)).toBe(14);
+    expect(SCHEMA_VERSION).toBe(15);
+    expect(await userVersion(db)).toBe(15);
 
     const tables = await schemaNames(db, 'table');
     expect(tables).toEqual(
@@ -124,9 +124,16 @@ describe('sentence schema (TASK-SENT-003, TASK-SENT-015)', () => {
     await migrateDatabase(db, MIGRATIONS.slice(0, 3));
     expect(await userVersion(db)).toBe(3);
 
-    const session = await insertSession(db, { title: 'Trip to Da Nang', topic: 'travel' });
+    // Use the v3 row shape directly: the current store targets the current
+    // schema and intentionally writes columns that did not exist yet.
+    const insertedSession = await db.execute(
+      `INSERT INTO sessions
+         (title, topic, topic_hint, learning_level, created_at, updated_at)
+       VALUES ('Trip to Da Nang', 'travel', '', 'A1', 'created', 'updated')`,
+    );
+    const sessionId = Number(insertedSession.insertId);
     await insertMessage(db, {
-      session_id: session.id,
+      session_id: sessionId,
       role: 'user',
       status: 'complete',
       content: 'I want to talk about my trip.',
@@ -137,7 +144,7 @@ describe('sentence schema (TASK-SENT-003, TASK-SENT-015)', () => {
     expect(await userVersion(db)).toBe(SCHEMA_VERSION);
     const sessions = await listSessions(db);
     expect(sessions.map(item => item.title)).toEqual(['Trip to Da Nang']);
-    const messages = await listMessages(db, session.id);
+    const messages = await listMessages(db, sessionId);
     expect(messages.map(message => message.content)).toEqual(['I want to talk about my trip.']);
 
     // The new tables and the v5 column are usable after the upgrade.

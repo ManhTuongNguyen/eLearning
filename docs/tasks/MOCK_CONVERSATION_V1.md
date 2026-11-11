@@ -593,7 +593,7 @@ dependency-safe task.
 
 ## TASK-MC-001 — Schema version 15: session kind and mock provenance
 
-Status: `[ ]`
+Status: `[x]`
 
 Priority: `P1`
 

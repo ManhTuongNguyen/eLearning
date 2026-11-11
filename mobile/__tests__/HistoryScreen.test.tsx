@@ -651,6 +651,8 @@ describe('HistoryScreen serverless (TASK-090)', () => {
       topic: 'Favorite destinations and travel plans.',
       topic_hint: '',
       learning_level: 'B1',
+      kind: 'chat',
+      mock_brief_json: null,
       created_at: '2026-08-26T10:00:00Z',
       updated_at: '2026-08-26T10:30:00Z',
       ...overrides,

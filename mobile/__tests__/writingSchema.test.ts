@@ -78,12 +78,12 @@ async function insertEntry(db: SqlDriver, topicId: number | null = null): Promis
 }
 
 describe('writing schema (TASK-WJ-002)', () => {
-  test('a fresh database reaches version 14 with all tables and indexes', async () => {
+  test('a fresh database reaches the current version with all tables and indexes', async () => {
     const db = await openSqlJsDriver();
     await migrateDatabase(db);
 
-    expect(SCHEMA_VERSION).toBe(14);
-    expect(await userVersion(db)).toBe(14);
+    expect(SCHEMA_VERSION).toBe(15);
+    expect(await userVersion(db)).toBe(15);
 
     const tables = await tableNames(db);
     for (const table of WRITING_TABLES) {
@@ -106,7 +106,7 @@ describe('writing schema (TASK-WJ-002)', () => {
 
     await migrateDatabase(db);
 
-    expect(await userVersion(db)).toBe(14);
+    expect(await userVersion(db)).toBe(15);
     const kept = await db.execute("SELECT value FROM settings WHERE key = 'kept'");
     expect(kept.rows[0]?.value).toBe('yes');
     const tables = await tableNames(db);

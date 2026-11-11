@@ -8,9 +8,14 @@ import type { EnglishLevel } from '../api/profile';
 
 import type { SqlExecutor } from './driver';
 import { nowIso } from './driver';
-import type { LocalSession, NewLocalSession } from './types';
+import type { LocalSession, NewLocalSession, SessionKind } from './types';
 
-const SESSION_COLUMNS = 'id, title, topic, topic_hint, learning_level, created_at, updated_at';
+const SESSION_COLUMNS =
+  'id, title, topic, topic_hint, learning_level, kind, mock_brief_json, created_at, updated_at';
+
+function mapSessionKind(value: unknown): SessionKind {
+  return value === 'mock' || value === 'custom' ? value : 'chat';
+}
 
 function mapSession(row: Record<string, unknown>): LocalSession {
   return {
@@ -19,6 +24,8 @@ function mapSession(row: Record<string, unknown>): LocalSession {
     topic: String(row.topic ?? ''),
     topic_hint: String(row.topic_hint ?? ''),
     learning_level: String(row.learning_level ?? 'A1') as EnglishLevel,
+    kind: mapSessionKind(row.kind),
+    mock_brief_json: typeof row.mock_brief_json === 'string' ? row.mock_brief_json : null,
     created_at: String(row.created_at ?? ''),
     updated_at: String(row.updated_at ?? ''),
   };
@@ -30,14 +37,19 @@ export async function insertSession(
   input: NewLocalSession = {},
 ): Promise<LocalSession> {
   const timestamp = nowIso();
+  const kind = input.kind ?? 'chat';
+  const mockBriefJson = input.mock_brief_json ?? null;
   const result = await db.execute(
-    `INSERT INTO sessions (title, topic, topic_hint, learning_level, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO sessions
+       (title, topic, topic_hint, learning_level, kind, mock_brief_json, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       input.title ?? 'New conversation',
       input.topic ?? '',
       input.topic_hint ?? '',
       input.learning_level ?? 'A1',
+      kind,
+      mockBriefJson,
       timestamp,
       timestamp,
     ],
@@ -52,6 +64,8 @@ export async function insertSession(
     topic: input.topic ?? '',
     topic_hint: input.topic_hint ?? '',
     learning_level: input.learning_level ?? 'A1',
+    kind,
+    mock_brief_json: mockBriefJson,
     created_at: timestamp,
     updated_at: timestamp,
   };
