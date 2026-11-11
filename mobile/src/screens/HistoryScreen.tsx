@@ -33,7 +33,6 @@
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
-import type { Session } from '../api/sessions';
 import { deleteSession, listSessions, renameSession } from '../api/sessions';
 import { toErrorMessage, useAuth } from '../auth/AuthContext';
 import { SCREEN_GUTTER, SCREEN_TOP_SPACING, Screen, ScreenList } from '../components/ScreenLayout';
@@ -45,19 +44,21 @@ import type { MainStackParamList } from '../navigation/types';
 import type { ThemeColors } from '../theme/colors';
 import { useTheme } from '../theme/ThemeContext';
 import { HistorySessionRow } from './HistorySessionRow';
+import type { HistorySessionModel } from './HistorySessionRow';
 
 type Props = {
   navigation: NativeStackNavigationProp<MainStackParamList, 'History'>;
 };
 
 /** Local rows mirror server fields; copy only the UI-model fields across. */
-function toSessionModel(local: LocalSession): Session {
+function toSessionModel(local: LocalSession): HistorySessionModel {
   return {
     id: local.id,
     title: local.title,
     topic: local.topic,
     topic_hint: local.topic_hint,
     learning_level: local.learning_level,
+    kind: local.kind,
     created_at: local.created_at,
   };
 }
@@ -151,7 +152,7 @@ export function HistoryScreen({ navigation }: Props) {
   const localRepository = useLocalRepository();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
-  const [sessions, setSessions] = useState<Session[]>([]);
+  const [sessions, setSessions] = useState<HistorySessionModel[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -320,7 +321,7 @@ export function HistoryScreen({ navigation }: Props) {
   }, [hasMore, loadedPages, loading, loadingMore]);
 
   /** Open the inline editor pre-filled with the current title. */
-  const startRename = useCallback((session: Session) => {
+  const startRename = useCallback((session: HistorySessionModel) => {
     setError(null);
     setDeletingId(null);
     setRenamingId(session.id);
@@ -374,7 +375,7 @@ export function HistoryScreen({ navigation }: Props) {
   }, [draftTitle, localRepository, mode, renamingId, savingRename]);
 
   /** Swap THAT row into the inline confirmation step. */
-  const startDelete = useCallback((session: Session) => {
+  const startDelete = useCallback((session: HistorySessionModel) => {
     setError(null);
     setRenamingId(null);
     setDraftTitle('');

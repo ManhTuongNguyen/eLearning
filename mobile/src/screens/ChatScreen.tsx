@@ -89,6 +89,7 @@ import {
   ConversationStartMenu,
   type ConversationStartOption,
 } from '../components/ConversationStartMenu';
+import { ConversationKindBadge } from '../components/ConversationKindBadge';
 import { Icon } from '../components/Icon';
 import { SCREEN_GUTTER, SCREEN_TOP_SPACING, Screen, ScreenList } from '../components/ScreenLayout';
 import { ScreenTitleBar } from '../components/ScreenTitleBar';
@@ -185,9 +186,16 @@ function createStyles(c: ThemeColors) {
       flex: 1,
     },
     topicTitle: {
+      flexShrink: 1,
       fontSize: 14,
       fontWeight: '600',
       color: c.textPrimary,
+    },
+    topicTitleLine: {
+      minWidth: 0,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 7,
     },
     topicDescription: {
       fontSize: 13,
@@ -952,12 +960,12 @@ export function ChatScreen({ route, navigation }: ChatScreenProps) {
               accessibilityLabel={topicExpanded ? 'Hide topic details' : 'Show topic details'}
               accessibilityState={{ expanded: topicExpanded }}>
               <View style={styles.topicMeta}>
-                <Text
-                  numberOfLines={topicExpanded ? undefined : 1}
-                  style={styles.topicTitle}
-                  testID="chat-topic-title">
-                  {session.title}
-                </Text>
+                <View style={styles.topicTitleLine} testID="chat-topic-title-line">
+                  <Text numberOfLines={1} style={styles.topicTitle} testID="chat-topic-title">
+                    {session.title}
+                  </Text>
+                  <ConversationKindBadge kind={session.kind} />
+                </View>
                 {topicExpanded ? (
                   <Text style={styles.topicDescription} testID="chat-topic-text">
                     {session.topic}

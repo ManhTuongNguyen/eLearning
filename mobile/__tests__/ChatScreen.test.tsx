@@ -29,7 +29,7 @@
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import * as authApi from '../src/api/auth';
 import type {
   ChatStreamEvent,
@@ -899,6 +899,9 @@ describe('ChatScreen', () => {
     await renderChat({ sessionId: 5 });
 
     await screen.findByTestId('chat-message-702');
+    expect(screen.getByTestId('conversation-kind-badge-custom').props.accessibilityLabel).toBe(
+      'Custom conversation',
+    );
     expect(screen.queryByTestId('chat-composer')).toBeNull();
     expect(screen.queryByTestId('composer-input')).toBeNull();
     expect(screen.queryByTestId('chat-send')).toBeNull();
@@ -946,6 +949,9 @@ describe('ChatScreen', () => {
     await renderChat({ sessionId: 5 });
 
     await screen.findByTestId('chat-message-721');
+    expect(screen.getByTestId('conversation-kind-badge-mock').props.accessibilityLabel).toBe(
+      'Mock conversation',
+    );
     expect(screen.getByTestId('chat-composer')).toBeOnTheScreen();
     expect(screen.getByTestId('chat-send')).toBeOnTheScreen();
     expect(screen.queryByTestId('chat-edit-custom')).toBeNull();
@@ -965,6 +971,9 @@ describe('ChatScreen', () => {
     // Compact by default: only the title line, never the full description.
     expect(mockedSessions.getSession).toHaveBeenCalledWith(expect.any(Function), 5);
     expect(screen.getByTestId('chat-topic-title')).toHaveTextContent('Traveling');
+    expect(screen.getByTestId('chat-topic-title').props.numberOfLines).toBe(1);
+    expect(StyleSheet.flatten(screen.getByTestId('chat-topic-title').props.style).flexShrink).toBe(1);
+    expect(screen.queryByTestId(/conversation-kind-badge-/)).toBeNull();
     expect(screen.queryByTestId('chat-topic-text')).toBeNull();
     expect(screen.getByTestId('chat-topic').props.accessibilityState?.expanded).toBe(false);
   });

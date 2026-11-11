@@ -994,7 +994,7 @@ before deciding the read-only states, and keep `ScreenTitleBar` on the screen.**
 
 ## TASK-MC-010 — Conversation kind badge in History and Chat
 
-Status: `[ ]`
+Status: `[x]`
 
 Priority: `P2`
 

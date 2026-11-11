@@ -9,6 +9,8 @@ import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { Session } from '../api/sessions';
+import { ConversationKindBadge } from '../components/ConversationKindBadge';
+import type { SessionKind } from '../db/types';
 import type { ThemeColors } from '../theme/colors';
 import { useTheme } from '../theme/ThemeContext';
 
@@ -24,9 +26,16 @@ function createRowStyles(c: ThemeColors) {
       marginBottom: 10,
     },
     rowTitle: {
+      flexShrink: 1,
       fontSize: 16,
       fontWeight: '600',
       color: c.textPrimary,
+    },
+    titleLine: {
+      minWidth: 0,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 7,
     },
     rowTopic: {
       fontSize: 13,
@@ -114,8 +123,13 @@ function createRowStyles(c: ThemeColors) {
   });
 }
 
+export interface HistorySessionModel extends Session {
+  /** Present only for local rows; server DTOs deliberately omit it. */
+  kind?: SessionKind;
+}
+
 interface HistorySessionRowProps {
-  session: Session;
+  session: HistorySessionModel;
   /** The inline rename editor replaces this row's plain body. */
   renaming: boolean;
   /** The inline delete confirmation replaces this row's plain body. */
@@ -233,7 +247,12 @@ export function HistorySessionRow({
 
   return (
     <Pressable style={styles.row} onPress={onOpen} testID={`history-item-${session.id}`}>
-      <Text style={styles.rowTitle}>{session.title}</Text>
+      <View style={styles.titleLine} testID={`history-title-line-${session.id}`}>
+        <Text style={styles.rowTitle} numberOfLines={1} testID={`history-title-${session.id}`}>
+          {session.title}
+        </Text>
+        <ConversationKindBadge kind={session.kind} />
+      </View>
       {session.topic ? (
         <Text style={styles.rowTopic} numberOfLines={1}>
           {session.topic}

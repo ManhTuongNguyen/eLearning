@@ -11,8 +11,8 @@
 
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { Pressable, Text } from 'react-native';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { Pressable, StyleSheet, Text } from 'react-native';
 
 import * as authApi from '../src/api/auth';
 import { ApiError } from '../src/api/client';
@@ -685,6 +685,30 @@ describe('HistoryScreen serverless (TASK-090)', () => {
     expect(mockedSessions.listSessions).not.toHaveBeenCalled();
     // Local rows arrive in one shot — no pagination control.
     expect(screen.queryByTestId('history-load-more')).toBeNull();
+  });
+
+  it('shows mock/custom badges on the title line while normal chats stay plain', async () => {
+    mockLocalRepository.listSessions.mockResolvedValue([
+      makeLocalSession({ id: 11, title: 'A very long generated interview title', kind: 'mock' }),
+      makeLocalSession({ id: 12, title: 'My dialogue', kind: 'custom' }),
+      makeLocalSession({ id: 13, title: 'Normal chat', kind: 'chat' }),
+    ]);
+
+    await renderHistory();
+    const mockRow = await screen.findByTestId('history-item-11');
+    const customRow = screen.getByTestId('history-item-12');
+    const chatRow = screen.getByTestId('history-item-13');
+
+    expect(within(mockRow).getByTestId('conversation-kind-badge-mock').props.accessibilityLabel).toBe(
+      'Mock conversation',
+    );
+    expect(
+      within(customRow).getByTestId('conversation-kind-badge-custom').props.accessibilityLabel,
+    ).toBe('Custom conversation');
+    expect(within(chatRow).queryByTestId(/conversation-kind-badge-/)).toBeNull();
+    expect(screen.getByTestId('history-title-11').props.numberOfLines).toBe(1);
+    expect(StyleSheet.flatten(screen.getByTestId('history-title-11').props.style).flexShrink).toBe(1);
+    expect(screen.getByTestId('history-title-line-11').props.style).toBeTruthy();
   });
 
   it('shows the empty state when no local conversations exist', async () => {
