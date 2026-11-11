@@ -28,6 +28,10 @@ export type MainStackParamList = {
   Chat: { sessionId?: number; sampleTurns?: SampleTurn[] } | undefined;
   /** New-conversation form (optional topic hint) — SPEC TASK-051. */
   NewConversation: undefined;
+  /** AI-generated mock-conversation form; valid as a parameterless deep link. */
+  MockConversation: undefined;
+  /** Manual dialogue builder; `sessionId` switches from create to edit mode. */
+  CustomConversation: { sessionId?: number } | undefined;
   History: undefined;
   /**
    * conversation header opens Settings (the screen slides down over Chat and
@@ -132,6 +136,16 @@ export type ChatScreenProps = NativeStackScreenProps<MainStackParamList, 'Chat'>
 export type NewConversationScreenProps = NativeStackScreenProps<
   MainStackParamList,
   'NewConversation'
+>;
+
+export type MockConversationScreenProps = NativeStackScreenProps<
+  MainStackParamList,
+  'MockConversation'
+>;
+
+export type CustomConversationScreenProps = NativeStackScreenProps<
+  MainStackParamList,
+  'CustomConversation'
 >;
 
 export type LevelScreenProps = NativeStackScreenProps<MainStackParamList, 'Level'>;

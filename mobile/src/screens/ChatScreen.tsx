@@ -85,6 +85,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { ChatMessage, Session } from '../api/sessions';
 import { toErrorMessage, useAuth } from '../auth/AuthContext';
+import {
+  ConversationStartMenu,
+  type ConversationStartOption,
+} from '../components/ConversationStartMenu';
+import { Icon } from '../components/Icon';
 import { SCREEN_GUTTER, SCREEN_TOP_SPACING, Screen, ScreenList } from '../components/ScreenLayout';
 import { ScreenTitleBar } from '../components/ScreenTitleBar';
 import { Toast } from '../components/Toast';
@@ -139,10 +144,15 @@ function createStyles(c: ThemeColors) {
       borderBottomColor: c.border,
       backgroundColor: c.background,
     },
-    headerLink: {
-      fontSize: 15,
-      fontWeight: '600',
-      color: c.accent,
+    headerMenuButton: {
+      width: 48,
+      height: 48,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderRadius: 24,
+    },
+    pressed: {
+      opacity: 0.65,
     },
     topicBar: {
       flexDirection: 'row',
@@ -377,6 +387,7 @@ export function ChatScreen({ route, navigation }: ChatScreenProps) {
   const [session, setSession] = useState<Session | null>(null);
   const [topicExpanded, setTopicExpanded] = useState(false);
   const [exampleVisible, setExampleVisible] = useState(false);
+  const [startMenuVisible, setStartMenuVisible] = useState(false);
   const [draft, setDraft] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
   // TASK-AUDIT-008: bumped when the no-session route regains focus so the
@@ -674,6 +685,24 @@ export function ChatScreen({ route, navigation }: ChatScreenProps) {
 
   const canSend = draft.trim().length > 0 && !streaming;
 
+  const handleConversationStart = useCallback(
+    (option: ConversationStartOption) => {
+      // Mock/custom are deliberately unreachable in server mode even if a
+      // stale accessibility event somehow reports a hidden row.
+      if (option !== 'new' && mode !== 'serverless') {
+        return;
+      }
+      if (option === 'new') {
+        navigation.navigate('NewConversation');
+      } else if (option === 'mock') {
+        navigation.navigate('MockConversation');
+      } else {
+        navigation.navigate('CustomConversation');
+      }
+    },
+    [mode, navigation],
+  );
+
   /**
    * TASK-078: speaking the same message again acts as a stop toggle; any
    * other message supersedes current playback through the hook.
@@ -831,8 +860,16 @@ export function ChatScreen({ route, navigation }: ChatScreenProps) {
         onBack={() => navigation.goBack()}
         backTestID="chat-back"
         right={
-          <Pressable onPress={() => navigation.navigate('NewConversation')} testID="chat-open-new">
-            <Text style={styles.headerLink}>New</Text>
+          <Pressable
+            style={({ pressed }) => [styles.headerMenuButton, pressed && styles.pressed]}
+            onPress={() => {
+              setStartMenuVisible(true);
+            }}
+            testID="chat-open-menu"
+            accessibilityRole="button"
+            accessibilityLabel="Start a conversation"
+            accessibilityState={{ expanded: startMenuVisible }}>
+            <Icon name="more" color={colors.accent} />
           </Pressable>
         }
       />
@@ -863,7 +900,9 @@ export function ChatScreen({ route, navigation }: ChatScreenProps) {
           <Text style={styles.emptyHint}>Start a new conversation to practice English.</Text>
           <Pressable
             style={styles.retryButton}
-            onPress={() => navigation.navigate('NewConversation')}
+            onPress={() => {
+              setStartMenuVisible(true);
+            }}
             testID="chat-start-new"
             accessibilityRole="button"
             accessibilityLabel="Start a new conversation">
@@ -1068,6 +1107,14 @@ export function ChatScreen({ route, navigation }: ChatScreenProps) {
           ) : null}
         </>
       )}
+      <ConversationStartMenu
+        visible={startMenuVisible}
+        serverless={modeStatus === 'ready' && mode === 'serverless'}
+        onClose={() => {
+          setStartMenuVisible(false);
+        }}
+        onSelect={handleConversationStart}
+      />
     </Screen>
   );
 }

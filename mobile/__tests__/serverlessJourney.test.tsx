@@ -241,7 +241,9 @@ function enqueueTopicAndSample(fake: FakeOpenRouterClient): void {
 /** Create one serverless conversation and stream one assistant reply. */
 async function startConversationWithReply(fake: FakeOpenRouterClient): Promise<void> {
   enqueueTopicAndSample(fake);
-  await pressTop('chat-open-new');
+  await pressTop('chat-open-menu');
+  await waitFor(() => expect(top('conversation-menu-new')).toBeOnTheScreen());
+  await pressTop('conversation-menu-new');
   await waitFor(() => expect(screen.getByTestId('new-conversation-screen')).toBeOnTheScreen());
   await pressTop('new-conversation-start');
   await waitFor(() => expect(screen.getByTestId('chat-topic-title')).toBeOnTheScreen());
@@ -349,7 +351,9 @@ describe('TASK-117 serverless journey', () => {
     expect(getRuntimeApplicationMode()).toBe('serverless');
 
     // ---- Generate a topic ("Let AI choose") and open the chat. ---------
-    await pressTop('chat-open-new');
+    await pressTop('chat-open-menu');
+    await waitFor(() => expect(top('conversation-menu-new')).toBeOnTheScreen());
+    await pressTop('conversation-menu-new');
     await waitFor(() => expect(screen.getByTestId('new-conversation-screen')).toBeOnTheScreen());
     enqueueTopicAndSample(fake);
     await pressTop('new-conversation-start');

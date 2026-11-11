@@ -11,11 +11,13 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 
 import { AIProviderSettingsScreen } from '../screens/AIProviderSettingsScreen';
 import { ChatScreen } from '../screens/ChatScreen';
+import { CustomConversationScreen } from '../screens/CustomConversationScreen';
 import { GuideDetailScreen } from '../screens/GuideDetailScreen';
 import { GuideScreen } from '../screens/GuideScreen';
 import { HistoryScreen } from '../screens/HistoryScreen';
 import { HomeScreen } from '../screens/HomeScreen';
 import { LevelScreen } from '../screens/LevelScreen';
+import { MockConversationScreen } from '../screens/MockConversationScreen';
 import { NewConversationScreen } from '../screens/NewConversationScreen';
 import { PracticeScreen } from '../screens/PracticeScreen';
 import { SentenceDetailScreen } from '../screens/SentenceDetailScreen';
@@ -49,6 +51,8 @@ export function MainNavigator() {
       <Stack.Screen name="Home" component={HomeScreen} />
       <Stack.Screen name="Chat" component={ChatScreen} />
       <Stack.Screen name="NewConversation" component={NewConversationScreen} />
+      <Stack.Screen name="MockConversation" component={MockConversationScreen} />
+      <Stack.Screen name="CustomConversation" component={CustomConversationScreen} />
       <Stack.Screen name="History" component={HistoryScreen} />
       <Stack.Screen name="Settings" component={SettingsScreen} options={stackScreenOptions} />
       <Stack.Screen name="Level" component={LevelScreen} />

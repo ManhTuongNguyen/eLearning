@@ -171,6 +171,12 @@ async function renderChat(
               <Stack.Screen name="NewConversation">
                 {() => <View testID="new-conversation-screen" />}
               </Stack.Screen>
+              <Stack.Screen name="MockConversation">
+                {() => <View testID="mock-conversation-screen" />}
+              </Stack.Screen>
+              <Stack.Screen name="CustomConversation">
+                {() => <View testID="custom-conversation-screen" />}
+              </Stack.Screen>
               <Stack.Screen name="History">
                 {({ navigation }) => (
                   <Pressable testID="history-stub-back" onPress={() => navigation.goBack()}>
@@ -798,14 +804,51 @@ describe('ChatScreen', () => {
     expect(withinRoot.getByTestId('composer-input')).toBeOnTheScreen();
   });
 
-  it('opens the new conversation flow from the header link (TASK-051)', async () => {
+  it('opens the conversation menu from the icon header and selects the standard flow', async () => {
     mockedSessions.listMessages.mockResolvedValue(pageOf([makeMessage()]));
     await renderChat({ sessionId: 5 });
     await waitFor(() => expect(screen.getByTestId('composer-input')).toBeOnTheScreen());
 
-    await fireEvent.press(screen.getByTestId('chat-open-new'));
+    expect(screen.queryByTestId('chat-open-new')).toBeNull();
+    expect(screen.getByTestId('chat-open-menu').props.accessibilityLabel).toBe(
+      'Start a conversation',
+    );
+    expect(screen.getByTestId('icon-more', { includeHiddenElements: true })).toBeOnTheScreen();
+
+    await fireEvent.press(screen.getByTestId('chat-open-menu'));
+    expect(screen.getByTestId('chat-menu-modal')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId('conversation-menu-new'));
 
     expect(screen.getByTestId('new-conversation-screen')).toBeOnTheScreen();
+    expect(screen.queryByTestId('chat-menu-modal')).toBeNull();
+  });
+
+  it.each([
+    ['conversation-menu-mock', 'mock-conversation-screen'],
+    ['conversation-menu-custom', 'custom-conversation-screen'],
+  ] as const)('navigates from serverless menu option %s', async (optionTestID, screenTestID) => {
+    await saveApplicationMode('serverless');
+    await renderChat(undefined);
+    await screen.findByTestId('chat-no-session');
+
+    await fireEvent.press(screen.getByTestId('chat-open-menu'));
+    await fireEvent.press(screen.getByTestId(optionTestID));
+
+    expect(screen.getByTestId(screenTestID)).toBeOnTheScreen();
+    expect(screen.queryByTestId('chat-menu-modal')).toBeNull();
+  });
+
+  it('hides local-only menu options in server mode', async () => {
+    mockedSessions.listMessages.mockResolvedValue(emptyPage());
+    await renderChat({ sessionId: 5 });
+    await screen.findByTestId('chat-composer');
+
+    await fireEvent.press(screen.getByTestId('chat-open-menu'));
+
+    expect(screen.getByTestId('conversation-menu-new')).toBeOnTheScreen();
+    expect(screen.queryByTestId('conversation-menu-mock')).toBeNull();
+    expect(screen.queryByTestId('conversation-menu-custom')).toBeNull();
+    expect(screen.getByTestId('conversation-menu-server-note')).toBeOnTheScreen();
   });
 
   it('returns to the existing Home screen from the back button instead of pushing a duplicate', async () => {
@@ -819,13 +862,16 @@ describe('ChatScreen', () => {
     expect(screen.queryByTestId('chat-screen')).toBeNull();
   });
 
-  it('offers starting a new conversation from the no-session empty state', async () => {
+  it('opens the same conversation menu from the no-session action', async () => {
     await renderChat(undefined);
 
     await screen.findByTestId('chat-no-session');
 
     await fireEvent.press(screen.getByTestId('chat-start-new'));
 
+    expect(screen.getByTestId('chat-menu-modal')).toBeOnTheScreen();
+    expect(screen.queryByTestId('new-conversation-screen')).toBeNull();
+    await fireEvent.press(screen.getByTestId('conversation-menu-new'));
     expect(screen.getByTestId('new-conversation-screen')).toBeOnTheScreen();
   });
 
