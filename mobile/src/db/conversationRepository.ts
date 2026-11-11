@@ -34,6 +34,9 @@ export interface NewRepositoryMessage {
   status?: LocalMessageStatus;
 }
 
+/** A complete-conversation turn whose session id is assigned atomically. */
+export type NewConversationTurn = Omit<NewRepositoryMessage, 'session_id'>;
+
 /** Attributes accepted when persisting one rolling summary. */
 export interface NewRepositorySummary {
   session_id: number;
@@ -59,6 +62,67 @@ export class LocalConversationRepository {
     const message = await messageStore.insertMessage(db, input);
     await sessionStore.touchSession(db, input.session_id);
     return message;
+  }
+
+  /**
+   * Persist a complete conversation atomically. A failed turn leaves neither
+   * the session nor a partial message list behind.
+   */
+  async createConversationWithMessages(
+    input: NewLocalSession,
+    turns: NewConversationTurn[],
+  ): Promise<{ session: LocalSession; messages: LocalMessage[] }> {
+    const db = await this.openDb();
+    return db.transaction(async tx => {
+      const created = await sessionStore.insertSession(tx, input);
+      const messages: LocalMessage[] = [];
+      for (const turn of turns) {
+        messages.push(
+          await messageStore.appendMessage(tx, {
+            session_id: created.id,
+            role: turn.role,
+            content: turn.content,
+            status: turn.status,
+          }),
+        );
+      }
+      await sessionStore.touchSession(tx, created.id);
+      const session = await sessionStore.getSession(tx, created.id);
+      if (!session) {
+        throw new Error('createConversationWithMessages: inserted session could not be read back');
+      }
+      return { session, messages };
+    });
+  }
+
+  /**
+   * Atomically replace one session's messages with a freshly sequenced list.
+   * Resolves null without writing when the session does not exist.
+   */
+  async replaceMessages(
+    sessionId: number,
+    turns: NewConversationTurn[],
+  ): Promise<LocalMessage[] | null> {
+    const db = await this.openDb();
+    return db.transaction(async tx => {
+      if (!(await sessionStore.getSession(tx, sessionId))) {
+        return null;
+      }
+
+      await messageStore.deleteMessagesForSession(tx, sessionId);
+      const messages: LocalMessage[] = [];
+      for (const turn of turns) {
+        messages.push(
+          await messageStore.appendMessage(tx, {
+            session_id: sessionId,
+            role: turn.role,
+            content: turn.content,
+            status: turn.status,
+          }),
+        );
+      }
+      return messages;
+    });
   }
 
   /** Read one session by id; resolves null when it does not exist. */

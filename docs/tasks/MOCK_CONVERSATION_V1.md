@@ -629,7 +629,7 @@ Priority: `P1`
 
 ## TASK-MC-002 — Atomic conversation writing
 
-Status: `[ ]`
+Status: `[x]`
 
 Priority: `P1`
 

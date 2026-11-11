@@ -114,6 +114,14 @@ export async function listMessages(db: SqlExecutor, sessionId: number): Promise<
   return result.rows.map(mapMessage);
 }
 
+/** Delete every message for one session using the caller's executor. */
+export async function deleteMessagesForSession(
+  executor: SqlExecutor,
+  sessionId: number,
+): Promise<void> {
+  await executor.execute('DELETE FROM messages WHERE session_id = ?', [sessionId]);
+}
+
 /**
  * Update a message's generation status (and content once available). Used by
  * serverless streaming/retry so a failed assistant row is never marked

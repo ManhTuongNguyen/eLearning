@@ -134,6 +134,112 @@ describe('LocalConversationRepository (TASK-082)', () => {
     await expect(repo.addMessage(orphan)).rejects.toThrow();
   });
 
+  test('createConversationWithMessages persists metadata and ordered turns atomically', async () => {
+    const mockBrief = JSON.stringify({ brief: { situation: 'Job interview' }, requests: 1 });
+
+    const result = await repo.createConversationWithMessages(
+      {
+        title: 'Frontend interview',
+        topic: 'A technical job interview',
+        topic_hint: 'Ask about React experience',
+        learning_level: 'B2',
+        kind: 'mock',
+        mock_brief_json: mockBrief,
+      },
+      [
+        { role: 'assistant', content: 'Tell me about your recent work.' },
+        { role: 'user', content: 'I recently built an accessible learning app.' },
+        { role: 'assistant', content: 'Which technical challenge was the hardest?', status: 'pending' },
+      ],
+    );
+
+    expect(result.session).toMatchObject({
+      title: 'Frontend interview',
+      topic: 'A technical job interview',
+      topic_hint: 'Ask about React experience',
+      learning_level: 'B2',
+      kind: 'mock',
+      mock_brief_json: mockBrief,
+    });
+    expect(result.messages.map(message => message.sequence)).toEqual([1, 2, 3]);
+    expect(result.messages.map(message => message.content)).toEqual([
+      'Tell me about your recent work.',
+      'I recently built an accessible learning app.',
+      'Which technical challenge was the hardest?',
+    ]);
+    expect(result.messages[2]?.status).toBe('pending');
+    expect(await repo.listMessages(result.session.id)).toEqual(result.messages);
+  });
+
+  test('createConversationWithMessages rolls back the session when a turn fails', async () => {
+    await expect(
+      repo.createConversationWithMessages(
+        { title: 'Must not survive', kind: 'custom' },
+        [
+          { role: 'user', content: 'This insert is valid.' },
+          { role: 'system' as never, content: 'This role violates the schema.' },
+        ],
+      ),
+    ).rejects.toThrow();
+
+    expect(await repo.listSessions()).toEqual([]);
+    const messageCount = await db.execute('SELECT COUNT(*) AS n FROM messages');
+    expect(Number(messageCount.rows[0]?.n)).toBe(0);
+  });
+
+  test('replaceMessages replaces the whole list and preserves session metadata', async () => {
+    const created = await repo.createConversationWithMessages(
+      {
+        title: 'Coffee order',
+        topic: 'Ordering at a café',
+        topic_hint: 'Oat milk',
+        learning_level: 'A2',
+        kind: 'custom',
+        mock_brief_json: 'opaque provenance',
+      },
+      [
+        { role: 'assistant', content: 'Old first turn' },
+        { role: 'user', content: 'Old second turn' },
+        { role: 'assistant', content: 'Old third turn' },
+      ],
+    );
+    const metadataBefore = await repo.readSession(created.session.id);
+
+    const replacement = await repo.replaceMessages(created.session.id, [
+      { role: 'assistant', content: 'What would you like to order?' },
+      { role: 'user', content: 'I would like an oat-milk latte, please.' },
+    ]);
+
+    expect(replacement?.map(message => message.sequence)).toEqual([1, 2]);
+    expect((await repo.listMessages(created.session.id)).map(message => message.content)).toEqual([
+      'What would you like to order?',
+      'I would like an oat-milk latte, please.',
+    ]);
+    expect(await repo.readSession(created.session.id)).toEqual(metadataBefore);
+  });
+
+  test('replaceMessages accepts an empty list', async () => {
+    const created = await repo.createConversationWithMessages(
+      { title: 'Editable custom conversation', kind: 'custom' },
+      [{ role: 'user', content: 'Remove me.' }],
+    );
+
+    await expect(repo.replaceMessages(created.session.id, [])).resolves.toEqual([]);
+    await expect(repo.listMessages(created.session.id)).resolves.toEqual([]);
+  });
+
+  test('replaceMessages returns null for a missing session without changing other rows', async () => {
+    const existing = await repo.createConversationWithMessages(
+      { title: 'Keep me' },
+      [{ role: 'user', content: 'Still here.' }],
+    );
+
+    await expect(
+      repo.replaceMessages(987654, [{ role: 'assistant', content: 'Nowhere to write.' }]),
+    ).resolves.toBeNull();
+    await expect(repo.listMessages(existing.session.id)).resolves.toEqual(existing.messages);
+  });
+
   test('renameSession persists the title without touching other fields', async () => {
     const created = await repo.createSession({ topic_hint: 'movies' });
 
