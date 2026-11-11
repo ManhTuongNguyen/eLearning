@@ -732,7 +732,7 @@ Priority: `P1`
 
 ## TASK-MC-004 — Mock conversation generation service
 
-Status: `[ ]`
+Status: `[x]`
 
 Priority: `P1`
 
