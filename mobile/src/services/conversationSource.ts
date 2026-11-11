@@ -19,6 +19,7 @@ import {
   getSession as getLocalSession,
   listSessions as listLocalSessions,
 } from '../db/sessionStore';
+import type { SessionKind } from '../db/types';
 import type { ApplicationMode } from '../mode/types';
 
 /** Chronological order for conversation rows. */
@@ -60,7 +61,12 @@ export interface ConversationSnapshot {
    * null when the detail lookup fails or the row does not exist — it only
    * feeds the topic bar, so its absence never fails the conversation.
    */
-  session: Session | null;
+  session: ConversationSession | null;
+}
+
+/** Server sessions have no kind; local rows add it without changing the API DTO. */
+export interface ConversationSession extends Session {
+  kind?: SessionKind;
 }
 
 /** Load one conversation in full from the store of the active mode. */

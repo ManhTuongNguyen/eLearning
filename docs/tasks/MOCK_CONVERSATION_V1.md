@@ -954,7 +954,7 @@ before designing the screen, and use `ScreenTitleBar` for the header.**
 
 ## TASK-MC-009 — Custom conversations open read-only in Chat
 
-Status: `[ ]`
+Status: `[x]`
 
 Priority: `P1`
 

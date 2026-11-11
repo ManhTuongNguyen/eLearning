@@ -83,7 +83,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import type { ChatMessage, Session } from '../api/sessions';
+import type { ChatMessage } from '../api/sessions';
 import { toErrorMessage, useAuth } from '../auth/AuthContext';
 import {
   ConversationStartMenu,
@@ -104,6 +104,7 @@ import { useApplicationMode } from '../mode/ModeContext';
 import type { ChatScreenProps } from '../navigation/types';
 import { loadGrammarCheckEnabled } from '../preferences/grammarCheck';
 import {
+  type ConversationSession,
   listFirstSessionPage,
   loadConversation,
   localSessionExists,
@@ -150,6 +151,22 @@ function createStyles(c: ThemeColors) {
       alignItems: 'center',
       justifyContent: 'center',
       borderRadius: 24,
+    },
+    headerActions: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+    },
+    editAction: {
+      minHeight: 44,
+      justifyContent: 'center',
+      paddingHorizontal: 6,
+      borderRadius: 10,
+    },
+    editActionText: {
+      fontSize: 15,
+      fontWeight: '700',
+      color: c.accent,
     },
     pressed: {
       opacity: 0.65,
@@ -384,7 +401,7 @@ export function ChatScreen({ route, navigation }: ChatScreenProps) {
     }
     return null;
   }, [messages]);
-  const [session, setSession] = useState<Session | null>(null);
+  const [session, setSession] = useState<ConversationSession | null>(null);
   const [topicExpanded, setTopicExpanded] = useState(false);
   const [exampleVisible, setExampleVisible] = useState(false);
   const [startMenuVisible, setStartMenuVisible] = useState(false);
@@ -470,6 +487,7 @@ export function ChatScreen({ route, navigation }: ChatScreenProps) {
   // snapshot as already settled, so opening an old conversation never fires
   // a burst of hidden provider requests.
   const historySettled = !loading && error === null && sessionId !== undefined;
+  const isCustomConversation = session?.kind === 'custom';
 
   // Grammar auto-check pipeline: checks every newly sent user message when
   // enabled and caches the improvement for the badge to display.
@@ -478,7 +496,7 @@ export function ChatScreen({ route, navigation }: ChatScreenProps) {
     mode,
     authedRequest,
     messages,
-    enabled: grammarCheckEnabled,
+    enabled: grammarCheckEnabled && !isCustomConversation,
     historySettled,
   });
 
@@ -860,17 +878,29 @@ export function ChatScreen({ route, navigation }: ChatScreenProps) {
         onBack={() => navigation.goBack()}
         backTestID="chat-back"
         right={
-          <Pressable
-            style={({ pressed }) => [styles.headerMenuButton, pressed && styles.pressed]}
-            onPress={() => {
-              setStartMenuVisible(true);
-            }}
-            testID="chat-open-menu"
-            accessibilityRole="button"
-            accessibilityLabel="Start a conversation"
-            accessibilityState={{ expanded: startMenuVisible }}>
-            <Icon name="more" color={colors.accent} />
-          </Pressable>
+          <View style={styles.headerActions}>
+            {isCustomConversation && sessionId !== undefined ? (
+              <Pressable
+                style={({ pressed }) => [styles.editAction, pressed && styles.pressed]}
+                onPress={() => navigation.navigate('CustomConversation', { sessionId })}
+                testID="chat-edit-custom"
+                accessibilityRole="button"
+                accessibilityLabel="Edit custom conversation">
+                <Text style={styles.editActionText}>Edit</Text>
+              </Pressable>
+            ) : null}
+            <Pressable
+              style={({ pressed }) => [styles.headerMenuButton, pressed && styles.pressed]}
+              onPress={() => {
+                setStartMenuVisible(true);
+              }}
+              testID="chat-open-menu"
+              accessibilityRole="button"
+              accessibilityLabel="Start a conversation"
+              accessibilityState={{ expanded: startMenuVisible }}>
+              <Icon name="more" color={colors.accent} />
+            </Pressable>
+          </View>
         }
       />
 
@@ -976,10 +1006,12 @@ export function ChatScreen({ route, navigation }: ChatScreenProps) {
               initialNumToRender={CHAT_LIST_INITIAL_NUM_TO_RENDER}
               maxToRenderPerBatch={CHAT_LIST_MAX_TO_RENDER_PER_BATCH}
               windowSize={CHAT_LIST_WINDOW_SIZE}
-              ListEmptyComponent={
-                <Text style={styles.emptyHint} testID="chat-empty">
-                  Say hello to start the conversation.
-                </Text>
+               ListEmptyComponent={
+                 <Text style={styles.emptyHint} testID="chat-empty">
+                   {isCustomConversation
+                     ? 'Add messages in the editor.'
+                     : 'Say hello to start the conversation.'}
+                 </Text>
               }
               testID="chat-list"
             />
@@ -1045,24 +1077,26 @@ export function ChatScreen({ route, navigation }: ChatScreenProps) {
               ))}
             </View>
           ) : null}
-          <View style={styles.composer} testID="chat-composer">
-            <TextInput
-              style={styles.input}
-              placeholder="Type a message"
-              placeholderTextColor={colors.textMuted}
-              multiline
-              value={draft}
-              onChangeText={setDraft}
-              testID="composer-input"
-            />
-            <Pressable
-              style={[styles.send, !canSend && styles.sendDisabled]}
-              disabled={!canSend}
-              onPress={handleSend}
-              testID="chat-send">
-              <Text style={styles.sendText}>Send</Text>
-            </Pressable>
-          </View>
+          {!isCustomConversation ? (
+            <View style={styles.composer} testID="chat-composer">
+              <TextInput
+                style={styles.input}
+                placeholder="Type a message"
+                placeholderTextColor={colors.textMuted}
+                multiline
+                value={draft}
+                onChangeText={setDraft}
+                testID="composer-input"
+              />
+              <Pressable
+                style={[styles.send, !canSend && styles.sendDisabled]}
+                disabled={!canSend}
+                onPress={handleSend}
+                testID="chat-send">
+                <Text style={styles.sendText}>Send</Text>
+              </Pressable>
+            </View>
+          ) : null}
           <SampleConversationModal
             visible={exampleVisible && hasSample}
             turns={sampleTurns ?? []}
@@ -1083,8 +1117,11 @@ export function ChatScreen({ route, navigation }: ChatScreenProps) {
             // TASK-AUDIT-016: the vocabulary flow is server-only, so the
             // Select text entry disappears while serverless is active
             // instead of offering a save that could only fail.
-            vocabularyEnabled={mode === 'server'}
+            // Custom dialogues retain the non-AI text utilities promised by
+            // the conversation-mode contract, including Select text.
+            vocabularyEnabled={mode === 'server' || isCustomConversation}
             suggestRepliesAvailable={menuMessage !== null && menuMessage.id === lastAssistantId}
+            aiActionsEnabled={!isCustomConversation}
             onClose={() => {
               setMenuMessage(null);
             }}

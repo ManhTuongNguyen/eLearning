@@ -18,6 +18,7 @@ interface MenuOverrides {
   role?: 'user' | 'assistant';
   vocabularyEnabled?: boolean;
   suggestRepliesAvailable?: boolean;
+  aiActionsEnabled?: boolean;
   onClose?: () => void;
   onSelect?: (action: MessageAction) => void;
 }
@@ -30,6 +31,7 @@ async function renderMenu(overrides: MenuOverrides = {}) {
         role={overrides.role ?? 'assistant'}
         vocabularyEnabled={overrides.vocabularyEnabled}
         suggestRepliesAvailable={overrides.suggestRepliesAvailable}
+        aiActionsEnabled={overrides.aiActionsEnabled}
         onClose={overrides.onClose ?? (() => undefined)}
         onSelect={overrides.onSelect ?? (() => undefined)}
       />
@@ -101,6 +103,20 @@ describe('MessageActionsMenu', () => {
     });
     expect(visibleActionLabels()).toEqual(['Suggest replies', 'Copy', 'Read aloud']);
     expect(screen.queryByTestId('chat-menu-select-text')).toBeNull();
+  });
+
+  it('hides provider-backed actions when AI actions are disabled', async () => {
+    await renderMenu({
+      role: 'assistant',
+      suggestRepliesAvailable: true,
+      aiActionsEnabled: false,
+    });
+    expect(visibleActionLabels()).toEqual(['Select text', 'Copy', 'Read aloud']);
+    expect(screen.queryByTestId('chat-menu-suggest-replies')).toBeNull();
+
+    await renderMenu({ role: 'user', aiActionsEnabled: false });
+    expect(visibleActionLabels()).toEqual(['Select text', 'Copy', 'Read aloud']);
+    expect(screen.queryByTestId('chat-menu-improve-english')).toBeNull();
   });
 
   it('exposes every action as a labeled button inside an accessibility modal', async () => {

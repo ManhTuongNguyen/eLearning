@@ -55,11 +55,14 @@ const ASSISTANT_ACTIONS: MessageActionItem[] = [
 function actionsForRole(
   role: 'user' | 'assistant' | null,
   suggestRepliesAvailable: boolean,
+  aiActionsEnabled: boolean,
 ): MessageActionItem[] {
   if (role === 'user') {
-    return USER_ACTIONS;
+    return aiActionsEnabled
+      ? USER_ACTIONS
+      : USER_ACTIONS.filter(item => item.action !== 'improve-english');
   }
-  return suggestRepliesAvailable
+  return suggestRepliesAvailable && aiActionsEnabled
     ? ASSISTANT_ACTIONS
     : ASSISTANT_ACTIONS.filter(item => item.action !== 'suggest-replies');
 }
@@ -133,6 +136,8 @@ interface MessageActionsMenuProps {
    * message alone. Ignored for user messages.
    */
   suggestRepliesAvailable?: boolean;
+  /** Hide provider-backed Improve/Suggest actions for zero-AI conversations. */
+  aiActionsEnabled?: boolean;
   /** Dismissal callback (Close button, backdrop tap and Android back). */
   onClose: () => void;
   /** Selection callback; the parent closes the menu and runs the action. */
@@ -144,6 +149,7 @@ export function MessageActionsMenu({
   role,
   vocabularyEnabled = true,
   suggestRepliesAvailable = false,
+  aiActionsEnabled = true,
   onClose,
   onSelect,
 }: MessageActionsMenuProps) {
@@ -151,10 +157,10 @@ export function MessageActionsMenu({
   const styles = useMemo(() => createStyles(colors), [colors]);
   const actions = useMemo(
     () =>
-      actionsForRole(role, suggestRepliesAvailable).filter(
+      actionsForRole(role, suggestRepliesAvailable, aiActionsEnabled).filter(
         item => vocabularyEnabled || item.action !== 'select-text',
       ),
-    [role, suggestRepliesAvailable, vocabularyEnabled],
+    [role, suggestRepliesAvailable, aiActionsEnabled, vocabularyEnabled],
   );
 
   if (!visible) {

@@ -53,6 +53,7 @@ import * as secureStorage from '../src/auth/secureStorage';
 import { ModeProvider } from '../src/mode/ModeContext';
 import { saveApplicationMode } from '../src/mode/modeStorage';
 import type { MainStackParamList } from '../src/navigation/types';
+import { loadGrammarCheckEnabled } from '../src/preferences/grammarCheck';
 import { ChatScreen, VOCAB_TOAST_DURATION_MS } from '../src/screens/ChatScreen';
 import { STREAM_FLUSH_INTERVAL_MS } from '../src/screens/streamingUx';
 import { ThemeProvider } from '../src/theme/ThemeContext';
@@ -64,6 +65,7 @@ jest.mock('../src/api/sessions');
 jest.mock('../src/api/chatStream');
 jest.mock('../src/api/vocabulary');
 jest.mock('../src/auth/secureStorage');
+jest.mock('../src/preferences/grammarCheck');
 jest.mock('../src/utils/clipboard');
 
 const mockedCopy = jest.mocked(copyText);
@@ -72,6 +74,7 @@ const mockedAuth = jest.mocked(authApi);
 const mockedSessions = jest.mocked(sessionsApi);
 const mockedVocabulary = jest.mocked(vocabularyApi);
 const mockedStorage = jest.mocked(secureStorage);
+const mockedLoadGrammarCheckEnabled = jest.mocked(loadGrammarCheckEnabled);
 const mockedStream = jest.mocked(streamChatTurn);
 const mockedStreamRetry = jest.mocked(streamRetryTurn);
 
@@ -105,6 +108,10 @@ function makeSession(overrides: Partial<Session> = {}): Session {
     created_at: '2026-08-26T10:00:00Z',
     ...overrides,
   };
+}
+
+function makeKindSession(kind: 'chat' | 'mock' | 'custom', overrides: Partial<Session> = {}): Session {
+  return { ...makeSession(overrides), kind } as Session & { kind: typeof kind };
 }
 
 function makeSampleTurn(overrides: Partial<SampleTurn> = {}): SampleTurn {
@@ -175,7 +182,11 @@ async function renderChat(
                 {() => <View testID="mock-conversation-screen" />}
               </Stack.Screen>
               <Stack.Screen name="CustomConversation">
-                {() => <View testID="custom-conversation-screen" />}
+                {({ route }) => (
+                  <View testID="custom-conversation-screen">
+                    <Text testID="custom-route-session-id">{route.params?.sessionId ?? ''}</Text>
+                  </View>
+                )}
               </Stack.Screen>
               <Stack.Screen name="History">
                 {({ navigation }) => (
@@ -228,6 +239,7 @@ beforeEach(async () => {
   // now default to serverless.
   await saveApplicationMode('server');
   mockedStorage.loadTokens.mockResolvedValue({ access: 'token-a', refresh: 'token-r' });
+  mockedLoadGrammarCheckEnabled.mockResolvedValue(false);
   mockedAuth.getMe.mockResolvedValue({ id: 1, username: 'alice', email: 'alice@example.com' });
   // The no-session landing route checks the authoritative history before it
   // may claim the empty state (TASK-AUDIT-008); default to an empty one.
@@ -873,6 +885,72 @@ describe('ChatScreen', () => {
     expect(screen.queryByTestId('new-conversation-screen')).toBeNull();
     await fireEvent.press(screen.getByTestId('conversation-menu-new'));
     expect(screen.getByTestId('new-conversation-screen')).toBeOnTheScreen();
+  });
+
+  it('opens a custom conversation read-only and routes Edit to its builder', async () => {
+    mockedLoadGrammarCheckEnabled.mockResolvedValue(true);
+    mockedSessions.listMessages.mockResolvedValue(
+      pageOf([
+        makeMessage({ id: 701, role: 'assistant', sequence: 1, content: 'Welcome.' }),
+        makeMessage({ id: 702, role: 'user', sequence: 2, content: 'Thank you.' }),
+      ]),
+    );
+    mockedSessions.getSession.mockResolvedValue(makeKindSession('custom'));
+    await renderChat({ sessionId: 5 });
+
+    await screen.findByTestId('chat-message-702');
+    expect(screen.queryByTestId('chat-composer')).toBeNull();
+    expect(screen.queryByTestId('composer-input')).toBeNull();
+    expect(screen.queryByTestId('chat-send')).toBeNull();
+    expect(screen.getByTestId('chat-edit-custom')).toHaveTextContent('Edit');
+    expect(mockedSessions.improveMessage).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByTestId('chat-edit-custom'));
+    expect(screen.getByTestId('custom-conversation-screen')).toBeOnTheScreen();
+    expect(screen.getByTestId('custom-route-session-id')).toHaveTextContent('5');
+  });
+
+  it('limits a custom message menu to non-AI utilities', async () => {
+    mockedSessions.listMessages.mockResolvedValue(
+      pageOf([makeMessage({ id: 711, role: 'user', sequence: 1, content: 'My custom line.' })]),
+    );
+    mockedSessions.getSession.mockResolvedValue(makeKindSession('custom'));
+    await renderChat({ sessionId: 5 });
+    await screen.findByTestId('chat-message-711');
+
+    await fireEvent(screen.getByTestId('chat-message-711'), 'longPress');
+
+    const actions = screen
+      .getAllByTestId(/^chat-menu-/)
+      .map(element => element.props.testID as string)
+      .filter(testID =>
+        /^chat-menu-(suggest-replies|improve-english|select-text|copy|speak)$/.test(testID),
+      );
+    expect(actions).toEqual(['chat-menu-select-text', 'chat-menu-copy', 'chat-menu-speak']);
+  });
+
+  it('shows the editor hint for an empty custom conversation', async () => {
+    mockedSessions.listMessages.mockResolvedValue(emptyPage());
+    mockedSessions.getSession.mockResolvedValue(makeKindSession('custom'));
+    await renderChat({ sessionId: 5 });
+
+    expect(await screen.findByTestId('chat-empty')).toHaveTextContent('Add messages in the editor.');
+    expect(screen.queryByTestId('chat-composer')).toBeNull();
+  });
+
+  it('keeps mock conversations fully interactive with unchanged AI actions', async () => {
+    mockedSessions.listMessages.mockResolvedValue(
+      pageOf([makeMessage({ id: 721, role: 'user', sequence: 1, content: 'My mock reply.' })]),
+    );
+    mockedSessions.getSession.mockResolvedValue(makeKindSession('mock'));
+    await renderChat({ sessionId: 5 });
+
+    await screen.findByTestId('chat-message-721');
+    expect(screen.getByTestId('chat-composer')).toBeOnTheScreen();
+    expect(screen.getByTestId('chat-send')).toBeOnTheScreen();
+    expect(screen.queryByTestId('chat-edit-custom')).toBeNull();
+    await fireEvent(screen.getByTestId('chat-message-721'), 'longPress');
+    expect(screen.getByTestId('chat-menu-improve-english')).toBeOnTheScreen();
   });
 
   it('shows a compact collapsed topic header once the session detail loads (TASK-052)', async () => {
