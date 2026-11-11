@@ -48,15 +48,22 @@ export interface GeneratedMockConversation {
   requests: 1 | 2;
 }
 
+export type MockGenerationStep = 'outline' | 'conversation';
+
 /** Generate a validated mock dialogue through the caller-provided completion seam. */
 export async function generateMockConversation(
   complete: CompleteFn,
-  input: { brief: MockBrief; level: EnglishLevel },
+  input: {
+    brief: MockBrief;
+    level: EnglishLevel;
+    onProgress?: (step: MockGenerationStep) => void;
+  },
 ): Promise<GeneratedMockConversation> {
   const requests = requestsForLength(input.brief.length);
   let outline: MockOutline | null = null;
 
   if (requests === 2) {
+    input.onProgress?.('outline');
     outline = await requestWithContractRetry(
       complete,
       {
@@ -73,6 +80,7 @@ export async function generateMockConversation(
     );
   }
 
+  input.onProgress?.('conversation');
   const parsed = await requestWithContractRetry(
     complete,
     {
@@ -105,13 +113,22 @@ export async function generateMockConversation(
 export async function createServerlessMockSession(
   db: SqlDriver,
   complete: CompleteFn,
-  input: { brief: MockBrief },
+  input: {
+    brief: MockBrief;
+    onProgress?: (step: MockGenerationStep) => void;
+    /** Screen-lifecycle guard checked after generation and before persistence. */
+    shouldPersist?: () => boolean;
+  },
 ): Promise<{ session: LocalSession; turns: MockTurn[] }> {
   const profile = await getLearningProfile(db);
   const generated = await generateMockConversation(complete, {
     brief: input.brief,
     level: profile.level,
+    onProgress: input.onProgress,
   });
+  if (input.shouldPersist && !input.shouldPersist()) {
+    throw new MockGenerationCancelledError();
+  }
   const repository = new LocalConversationRepository(async () => db);
   const { session } = await repository.createConversationWithMessages(
     {
@@ -129,6 +146,15 @@ export async function createServerlessMockSession(
     generated.turns,
   );
   return { session, turns: generated.turns };
+}
+
+/** Internal lifecycle cancellation; screens silently ignore it after blur/unmount. */
+export class MockGenerationCancelledError extends Error {
+  readonly name = 'MockGenerationCancelledError';
+
+  constructor() {
+    super('Mock conversation generation was cancelled.');
+  }
 }
 
 /**

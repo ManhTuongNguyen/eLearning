@@ -850,7 +850,7 @@ before designing the sheet, and keep the surrounding Chat header pattern.**
 
 ## TASK-MC-007 — Mock conversation form screen
 
-Status: `[ ]`
+Status: `[x]`
 
 Priority: `P1`
 
