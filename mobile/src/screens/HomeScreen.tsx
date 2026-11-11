@@ -1,8 +1,8 @@
 /**
  * Homepage hub (TASK-HOME-001): the authenticated landing screen that
  * routes to every main destination instead of burying practice behind
- * Settings. Each row pushes its route; the conversations row opens the
- * Chat screen, whose no-session landing restores the most recent
+ * Settings. The Conversations section groups the Chat and History rows;
+ * each row pushes its route, and Chat's no-session landing restores the most recent
  * conversation (TASK-AUDIT-008) or offers the new-conversation form.
  * The layout follows the Settings row-group pattern so every destination
  * reads as one familiar list.
@@ -227,7 +227,7 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
   const sections: HomeSection[] = useMemo(
     () => [
       {
-        title: 'Continue learning',
+        title: 'Conversations',
         rows: [
           {
             title: 'Conversations',

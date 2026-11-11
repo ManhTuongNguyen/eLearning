@@ -1036,7 +1036,7 @@ before designing the badge, and keep both hosting screens' existing headers.**
 
 ## TASK-MC-011 — Rename the Home section to "Conversations"
 
-Status: `[ ]`
+Status: `[x]`
 
 Priority: `P1`
 

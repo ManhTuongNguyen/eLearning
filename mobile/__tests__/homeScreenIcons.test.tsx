@@ -136,10 +136,20 @@ describe('Home hub icons', () => {
     const { view } = await renderHome();
 
     for (const row of ROWS) {
-      expect(view.getByText(row.title)).toBeTruthy();
+      expect(view.getAllByText(row.title).length).toBeGreaterThan(0);
     }
     // The description of the first row is still rendered as its own line.
     expect(view.getByText('Chat with the AI tutor about a topic or your questions.')).toBeTruthy();
+  });
+
+  it('labels the first section Conversations and keeps the other sections unchanged', async () => {
+    const { view } = await renderHome();
+
+    // One section heading plus the existing Conversations row.
+    expect(view.getAllByText('Conversations')).toHaveLength(2);
+    expect(view.queryByText('Continue learning')).toBeNull();
+    expect(view.getByText('Practice')).toBeTruthy();
+    expect(view.getByText('Account and app')).toBeTruthy();
   });
 
   it('still pushes the same route from every row', async () => {
