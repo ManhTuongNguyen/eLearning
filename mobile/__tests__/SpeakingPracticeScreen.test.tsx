@@ -170,7 +170,7 @@ describe('SpeakingPracticeScreen', () => {
     expect(await screen.findByTestId('form-error')).toHaveTextContent('Provider is down.');
     expect(screen.queryByTestId('speaking-karaoke')).toBeNull();
   });
-  it('opens the karaoke view with centered generated paragraphs', async () => {
+  it('opens the karaoke view with the generated text split into lines', async () => {
     await renderSpeaking();
     await screen.findByTestId('speaking-practice-screen');
     await act(async () => {
@@ -181,8 +181,12 @@ describe('SpeakingPracticeScreen', () => {
     });
     expect(await screen.findByTestId('speaking-karaoke')).toBeOnTheScreen();
     expect(screen.getByTestId('speaking-text-block')).toBeOnTheScreen();
-    expect(screen.getByText('The quiet morning at the lake.')).toBeOnTheScreen();
-    expect(screen.getByText('By noon the town was wide awake.')).toBeOnTheScreen();
+    // The provider response used blank lines; the display formatter keeps
+    // one line per sentence, drops the empty line and binds the last word
+    // pair with a non-breaking space (normalized to a space in this query).
+    expect(
+      screen.getByText('The quiet morning at the lake.\nBy noon the town was wide awake.'),
+    ).toBeOnTheScreen();
     expect(screen.getByTestId('speaking-elapsed')).toHaveTextContent('00:00');
     expect(screen.getByTestId('speaking-pause')).toBeOnTheScreen();
     // The scroll speed slider lives on the Settings screen now; the practice
