@@ -12,9 +12,7 @@ export const MOCK_LENGTH_STEP = 2;
 export const MOCK_DEFAULT_LENGTH = 12;
 export const MOCK_DIRECT_MAX_MESSAGES = 12;
 export const MOCK_TURN_TOLERANCE = 0.2;
-export const MOCK_MIN_AI_WORDS = 25;
-export const MOCK_MIN_LEARNER_WORDS = 12;
-export const MOCK_MAX_WORDS = 90;
+export const MOCK_MIN_DETAILED_ANSWER_WORDS = 80;
 export const MOCK_MAX_EXTRA_INFO_CHARS = 600;
 export const MOCK_MAX_SITUATION_CHARS = 400;
 export const MOCK_REQUESTS_RETRY = 1;
@@ -119,32 +117,39 @@ export function requestsForLength(length: number): 1 | 2 {
 /** Strict JSON-only instruction for the outline request. */
 export function buildMockOutlineSystemPrompt(): string {
   return (
-    'You plan detailed English-learning mock conversations. Respond with ONLY one JSON object, ' +
+    'You plan detailed, realistic real-world conversations for English learners. Treat the situation as ' +
+    'an event that is actually happening, not as a learning activity. Respond with ONLY one JSON object, ' +
     'with no markdown, code fences, prose, or extra text. Use English only. The exact shape is: ' +
     '{"title":"short title","scene":"one-sentence scene","learner_role":"learner role",' +
-    '"ai_role":"AI role","goal":"practice goal","question_asker":"assistant|user|both",' +
-    '"beats":["ordered dialogue beat"],"questions_to_cover":["concrete question"]}.'
+    '"ai_role":"AI role","goal":"real-world objective","question_asker":"assistant|user|both",' +
+    '"beats":["ordered dialogue beat"],"questions_to_cover":["concrete question"]}. ' +
+    'The title, scene, goal and beats must use in-world language and must not describe the event as a mock, ' +
+    'practice, rehearsal, role-play, simulation, exercise or lesson.'
   );
 }
 
 /** Build the learner-specific outline request. */
 export function buildMockOutlineUserPrompt(brief: MockBrief, level: EnglishLevel): string {
   return [
-    'Plan a realistic, detailed mock conversation from the learner input below.',
+    'Plan a realistic, detailed conversation from the private setup below.',
+    inCharacterRule(),
     levelInstruction(level),
-    `Situation (use verbatim): ${brief.situation}`,
-    `Additional information: ${brief.additionalInformation || 'None provided.'}`,
+    `Situation (private setup; do not quote or announce it): ${brief.situation}`,
+    `Additional information (private planning notes): ${brief.additionalInformation || 'None provided.'}`,
     `Plan for approximately ${brief.length} alternating turns, starting with the AI.`,
     questionFlowRule(),
     'Set question_asker to the side that would naturally lead with questions. Put every item from ' +
       'the additional information into questions_to_cover, phrased as a real question or concrete point.',
+    'Every beat must add substantive real-world content. Do not plan a debrief, performance evaluation, ' +
+      'encouragement, readiness/confidence check, practice summary, generic wrap-up or reciprocal thank-you exchange.',
   ].join('\n');
 }
 
 /** Strict JSON-only instruction for the dialogue request. */
 export function buildMockConversationSystemPrompt(): string {
   return (
-    'You write detailed English-learning mock conversations. Respond with ONLY valid JSON and ' +
+    'You write detailed, realistic real-world dialogues for English learners. The spoken characters must ' +
+    'behave as if the situation is actually happening. Respond with ONLY valid JSON and ' +
     'nothing else: no markdown, code fences, commentary, or text outside the JSON. Use English only. ' +
     'Return {"title":"short title","topic":"one-sentence scene summary","turns":[' +
     '{"role":"assistant","content":"full spoken sentence"},' +
@@ -159,7 +164,7 @@ export function buildMockConversationUserPrompt(
   outline: MockOutline | null,
   level: EnglishLevel,
 ): string {
-  const tolerancePercent = Math.round(MOCK_TURN_TOLERANCE * 100);
+  const minimumTurns = Math.round(brief.length * (1 - MOCK_TURN_TOLERANCE));
   const outlineInstruction = outline
     ? [
         'Follow this approved outline in order. Its question_asker controls which side leads:',
@@ -168,21 +173,43 @@ export function buildMockConversationUserPrompt(
     : 'No outline was supplied; infer the roles, question asker, beats, and questions from the situation.';
 
   return [
-    'Write a plausible, detailed spoken dialogue for this English learner.',
+    'Write a plausible, detailed spoken dialogue at the requested English level.',
+    inCharacterRule(),
+    'The first spoken line must be an authentic opening for the real situation. In a job interview, greet ' +
+      'briefly and move directly to a natural interview question. Never open by saying “mock interview,” ' +
+      '“practice interview,” or by explaining that this dialogue will test or practise the participant. ' +
+      'For example: “Thanks for joining us today. Could you tell me how you use Git and GitHub in your work?”',
     levelInstruction(level),
-    `Situation (use verbatim): ${brief.situation}`,
-    `Additional information: ${brief.additionalInformation || 'None provided.'}`,
-    `Write approximately ${brief.length} turns. This is a target, not a quota: stay within ±${tolerancePercent}% ` +
-      'when the situation naturally calls for a shorter or longer exchange. Return the generated count exactly; ' +
-      'never pad with filler or repeated turns merely to hit the target.',
-    'Roles must alternate strictly and the first turn must be the AI with role "assistant". Prefer ending on ' +
-      'the learner turn, but a natural closing AI line is acceptable.',
+    `Situation (private setup; do not quote or announce it): ${brief.situation}`,
+    `Additional information (private planning notes): ${brief.additionalInformation || 'None provided.'}`,
+    `Aim for approximately ${brief.length} turns, with at least ${minimumTurns} substantive turns. ` +
+      'The target is a pacing guide, never a maximum: use as many additional turns as the situation needs for ' +
+      'natural depth and complete coverage. Never stop early, compress an answer, trim useful follow-up, or omit ' +
+      'detail merely to stay near the target. If more turns are needed to reach the minimum, add substantive ' +
+      'follow-up questions that deepen the topic—never pad with filler, repetition or a closing exchange.',
+    'Roles must alternate strictly and the first turn must be the AI with role "assistant". Do not choose the ' +
+      'ending side merely to achieve even parity: the final substantive answer may be the final turn.',
     questionFlowRule(),
-    'The asking side must end its turns with a concrete question. The answering side must answer in detail, ' +
-      'add a fact of its own, and ask back only when a real person naturally would.',
-    `Every AI turn must contain ${MOCK_MIN_AI_WORDS}–${MOCK_MAX_WORDS} words; never use a bare “OK” or “Tell me more.”`,
-    `Every learner turn must contain ${MOCK_MIN_LEARNER_WORDS}–${MOCK_MAX_WORDS} words and sound plausible ` +
-      "as the learner's own language at the requested level.",
+    'Ask a concrete question only when it advances a substantive topic or obtains necessary clarification. Do ' +
+      'not force every turn from the question-leading side to end in a question. The answering side must give a ' +
+      'deep, complete answer rather than a short definition: answer the exact question, explain how and why it ' +
+      'works step by step, give a concrete real-world example, discuss important trade-offs or alternatives, say ' +
+      'when each choice is appropriate, and mention practical consequences, edge cases or common mistakes where ' +
+      'relevant. Add facts from realistic experience and ask back only when it genuinely advances the situation.',
+    `For every substantive question, the answering turn should normally contain at least ${MOCK_MIN_DETAILED_ANSWER_WORDS} ` +
+      'words and has no maximum length. Continue for as long as needed to teach the topic thoroughly; depth and ' +
+      'clarity are more important than brevity. Never compress the answer into two or three summary sentences.',
+    'For technical comparison questions, define both concepts, explain their mechanics and effect on the system, ' +
+      'walk through a realistic workflow or command example, compare advantages and risks, and explain when a ' +
+      'professional would choose one over the other. For example, an answer about git merge versus git rebase ' +
+      'must go beyond definitions and cover commit history, example commands, collaboration trade-offs, conflict ' +
+      'handling and the danger of rebasing shared history.',
+    'Every turn must use full natural sentences; never use a bare “OK” or “Tell me more.” Learner turns must ' +
+      "remain plausible as the learner's own language at the requested level, while still answering fully.",
+    'End immediately after the last substantive answer or necessary real-world action. Do not append a separate ' +
+      'debrief, performance evaluation, praise, encouragement, readiness/confidence question, practice summary, ' +
+      'offer to continue, or thank-you exchange. A closing line is allowed only when it carries necessary ' +
+      'real-world information such as next steps or instructions, and it must not trigger an otherwise empty reply.',
     'Use concrete specifics such as names, places, numbers, times, and examples. Use full natural sentences. ' +
       'No placeholders, no stage directions, no asterisks, no bullet lists, no meta commentary, and no duplicated phrasing.',
     'Every item in Additional information must appear as a real question in the dialogue, spoken by the side ' +
@@ -252,9 +279,9 @@ export function parseMockConversationPayload(
     }
   }
   if (!isAcceptableTurnCount(turns.length, targetLength)) {
-    const { minimum, maximum } = turnCountBounds(targetLength);
+    const minimum = minimumTurnCount(targetLength);
     throw new MockContractError(
-      `Mock conversation must contain between ${minimum} and ${maximum} turns.`,
+      `Mock conversation must contain at least ${minimum} substantive turns.`,
     );
   }
   return {
@@ -264,10 +291,9 @@ export function parseMockConversationPayload(
   };
 }
 
-/** Whether an actual count falls inside the rounded ±20% target band. */
+/** Whether an actual count reaches the minimum; there is deliberately no upper limit. */
 export function isAcceptableTurnCount(actual: number, target: number): boolean {
-  const { minimum, maximum } = turnCountBounds(target);
-  return Number.isInteger(actual) && actual >= minimum && actual <= maximum;
+  return Number.isInteger(actual) && actual >= minimumTurnCount(target);
 }
 
 /** Safely decode stored mock provenance; corrupt values never escape as errors. */
@@ -310,6 +336,15 @@ function levelInstruction(level: EnglishLevel): string {
     : `The learner's English level is ${level} (CEFR); keep vocabulary and grammar at that level.`;
 }
 
+function inCharacterRule(): string {
+  return (
+    'Stay fully in character from the first spoken word to the last and treat the scenario as a real event. ' +
+    'Never say or imply that it is a mock, practice, rehearsal, role-play, simulation, exercise, lesson, ' +
+    'generated conversation or English-learning activity. In spoken lines, never call the people “the learner”, ' +
+    '“the user”, “the assistant”, “the AI” or “the tutor”; use natural names and real-world roles instead.'
+  );
+}
+
 function questionFlowRule(): string {
   return (
     "First infer each side's real-life role from the learner's exact situation; role names never belong to a " +
@@ -323,11 +358,8 @@ function questionFlowRule(): string {
   );
 }
 
-function turnCountBounds(target: number): { minimum: number; maximum: number } {
-  return {
-    minimum: Math.round(target * (1 - MOCK_TURN_TOLERANCE)),
-    maximum: Math.round(target * (1 + MOCK_TURN_TOLERANCE)),
-  };
+function minimumTurnCount(target: number): number {
+  return Math.round(target * (1 - MOCK_TURN_TOLERANCE));
 }
 
 function normalizeOutline(payload: unknown): MockOutline {

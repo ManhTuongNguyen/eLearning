@@ -823,16 +823,16 @@ describe('ChatScreen', () => {
 
     expect(screen.queryByTestId('chat-open-new')).toBeNull();
     expect(screen.getByTestId('chat-open-menu').props.accessibilityLabel).toBe(
-      'Start a conversation',
+      'Conversation options',
     );
     expect(screen.getByTestId('icon-more', { includeHiddenElements: true })).toBeOnTheScreen();
 
     await fireEvent.press(screen.getByTestId('chat-open-menu'));
-    expect(screen.getByTestId('chat-menu-modal')).toBeOnTheScreen();
+    expect(screen.getByTestId('conversation-menu')).toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId('conversation-menu-new'));
 
     expect(screen.getByTestId('new-conversation-screen')).toBeOnTheScreen();
-    expect(screen.queryByTestId('chat-menu-modal')).toBeNull();
+    expect(screen.queryByTestId('conversation-menu')).toBeNull();
   });
 
   it.each([
@@ -847,7 +847,7 @@ describe('ChatScreen', () => {
     await fireEvent.press(screen.getByTestId(optionTestID));
 
     expect(screen.getByTestId(screenTestID)).toBeOnTheScreen();
-    expect(screen.queryByTestId('chat-menu-modal')).toBeNull();
+    expect(screen.queryByTestId('conversation-menu')).toBeNull();
   });
 
   it('hides local-only menu options in server mode', async () => {
@@ -860,7 +860,6 @@ describe('ChatScreen', () => {
     expect(screen.getByTestId('conversation-menu-new')).toBeOnTheScreen();
     expect(screen.queryByTestId('conversation-menu-mock')).toBeNull();
     expect(screen.queryByTestId('conversation-menu-custom')).toBeNull();
-    expect(screen.getByTestId('conversation-menu-server-note')).toBeOnTheScreen();
   });
 
   it('returns to the existing Home screen from the back button instead of pushing a duplicate', async () => {
@@ -881,7 +880,7 @@ describe('ChatScreen', () => {
 
     await fireEvent.press(screen.getByTestId('chat-start-new'));
 
-    expect(screen.getByTestId('chat-menu-modal')).toBeOnTheScreen();
+    expect(screen.getByTestId('conversation-menu')).toBeOnTheScreen();
     expect(screen.queryByTestId('new-conversation-screen')).toBeNull();
     await fireEvent.press(screen.getByTestId('conversation-menu-new'));
     expect(screen.getByTestId('new-conversation-screen')).toBeOnTheScreen();
@@ -905,10 +904,12 @@ describe('ChatScreen', () => {
     expect(screen.queryByTestId('chat-composer')).toBeNull();
     expect(screen.queryByTestId('composer-input')).toBeNull();
     expect(screen.queryByTestId('chat-send')).toBeNull();
-    expect(screen.getByTestId('chat-edit-custom')).toHaveTextContent('Edit');
+    expect(screen.queryByTestId('chat-edit-custom')).toBeNull();
     expect(mockedSessions.improveMessage).not.toHaveBeenCalled();
 
-    await fireEvent.press(screen.getByTestId('chat-edit-custom'));
+    await fireEvent.press(screen.getByTestId('chat-open-menu'));
+    expect(screen.getByTestId('conversation-menu-edit')).toHaveTextContent(/Edit conversation/);
+    await fireEvent.press(screen.getByTestId('conversation-menu-edit'));
     expect(screen.getByTestId('custom-conversation-screen')).toBeOnTheScreen();
     expect(screen.getByTestId('custom-route-session-id')).toHaveTextContent('5');
   });

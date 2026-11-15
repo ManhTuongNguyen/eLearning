@@ -23,7 +23,7 @@ import type { ThemeColors } from '../theme/colors';
 import { useTheme } from '../theme/ThemeContext';
 
 const LEARNER_CONTEXT_PLACEHOLDER =
-  "I'm a chef, I often read cooking blogs, I can understand about 85 percent of simple texts";
+  "I cook at home every day and follow recipes in English. I'm at B1 level and want vocabulary for ingredients, techniques and kitchen equipment.";
 
 /** The draft the screen edits; `topicId: null` means a new topic. */
 export interface TopicFormState {

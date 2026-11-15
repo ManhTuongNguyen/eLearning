@@ -329,7 +329,7 @@ describe('createServerlessMockSession', () => {
     });
   });
 
-  test.each([11, 12, 14])(
+  test.each([11, 12, 14, 30])(
     'keeps and persists %s generated turns for an approximate target of 12',
     async actualCount => {
       const brief = { ...SHORT_BRIEF, length: 12 };

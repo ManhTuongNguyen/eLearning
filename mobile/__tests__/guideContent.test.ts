@@ -141,7 +141,8 @@ describe('guide content', () => {
     );
     const guidance = [...entry.steps, ...entry.promptTips].join(' ');
     expect(guidance).toMatch(/approximate/i);
-    expect(guidance).toContain('±20%');
+    expect(guidance).toMatch(/80% of the target/i);
+    expect(guidance).toMatch(/no word ceiling/i);
     expect(guidance).toMatch(/job candidate[\s\S]*AI interviewer asks/i);
     expect(guidance).toMatch(/patient visiting a doctor[\s\S]*learner asks/i);
   });

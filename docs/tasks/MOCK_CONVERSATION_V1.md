@@ -122,21 +122,21 @@ list.
 | Home section | The `Continue learning` heading is **renamed to `Conversations`**; its two rows (Conversations, History) stay as they are. |
 | Length unit | The length is the **total number of messages** in the generated dialogue (learner + AI). |
 | Length input | A **slider**, not presets: **8 to 30 messages in steps of 2**, default 12. The current number is shown live; when it passes 12 a small note states that the generation will consume **2 AI requests**. |
-| Length semantics | The slider value is an **approximate target, not a fixed count**. Different situations need a different number of exchanges, so the dialogue may come out somewhat shorter or longer (within ±20%). The UI always labels it `About N messages`, and no screen claims an exact number. |
+| Length semantics | The slider value is an **approximate pacing target, not a cap**. A response may be up to 20% shorter, but there is deliberately **no upper turn limit**: the AI keeps every useful follow-up needed for depth. The UI always labels it `About N messages`, and no screen claims an exact number. |
 | Outline split | At **most 12 messages** → a single generation request. **More than 12** → one **outline** request, then one **generation** request that follows the outline. |
 | Question flow | The questions come from the side that would ask them in real life: a **job interview** → the AI asks; a **doctor's visit** → the learner asks. The outline decides which side leads, and the prompt follows the situation instead of assuming the AI always interviews. |
 | Custom conversation | **Fully manual, zero AI requests.** An optional situation field is saved and feeds future AI replies as conversation context. |
-| Custom conversation in Chat | **Read-only**: the composer is hidden and the header offers **Edit**, which reopens the builder. |
+| Custom conversation in Chat | **Read-only**: the composer is hidden and the header context menu offers **Edit conversation**, which reopens the builder. |
 | Storage | Mock and custom conversations are **normal sessions** with a `kind` column; the dialogue messages live in the existing `messages` table. |
 | Badges | History rows and the Chat topic bar show a **Mock** or **Custom** pill **on the same line as the conversation title** (never a separate column, row or wrapped line); normal chats show nothing. |
 | Level | Prompts use the learner's profile level (`getLearningProfile`), with the same `AUTO` inference branch as the other serverless prompts. |
-| Menu placement | The Chat header's right action becomes a **`•••` menu button** opening the conversation-start sheet. |
+| Menu placement | The Chat header's right action becomes a **`•••` menu button** opening an anchored context menu for conversation actions. |
 
 Additional design decisions taken for this task list (keep them unless a task says
 otherwise):
 
-- The menu is a **bottom sheet over a dismissible backdrop**, matching
-  `MessageActionsMenu` (fade, `accessibilityViewIsModal`, Android back closes).
+- The menu uses the shared **anchored `ContextMenu` popover** beside the `•••` trigger,
+  with a dismissible backdrop and Android-back dismissal.
 - A session's **situation** is stored in the existing `sessions.topic` column and the
   extra mock information in `sessions.topic_hint`, because
   `serverless/conversationContext.ts` already feeds both into later AI replies. No new
@@ -218,10 +218,8 @@ Constants (single named values, not ranges):
 | `MOCK_LENGTH_STEP` | `2` | slider step; lengths stay **even** so the dialogue ends on a learner turn |
 | `MOCK_DEFAULT_LENGTH` | `12` | value the slider starts at |
 | `MOCK_DIRECT_MAX_MESSAGES` | `12` | at or below → one request; above (14+) → outline + generation |
-| `MOCK_TURN_TOLERANCE` | `0.2` | accepted turn count sits within 80%–120% of the target; the generated count is never forced or trimmed |
-| `MOCK_MIN_AI_WORDS` | `25` | minimum words per AI turn (the "detail" requirement) |
-| `MOCK_MIN_LEARNER_WORDS` | `12` | minimum words per learner turn |
-| `MOCK_MAX_WORDS` | `90` | ceiling per turn so no turn becomes an essay |
+| `MOCK_TURN_TOLERANCE` | `0.2` | accepted turn count must reach 80% of the target; there is no upper limit and generated turns are never trimmed |
+| `MOCK_MIN_DETAILED_ANSWER_WORDS` | `80` | minimum guidance for substantive answering turns; there is no per-turn maximum |
 | `MOCK_MAX_EXTRA_INFO_CHARS` | `600` | additional-information input cap |
 | `MOCK_MAX_SITUATION_CHARS` | `400` | situation input cap |
 | `MOCK_REQUESTS_RETRY` | `1` | one retry per failing request |
@@ -237,7 +235,7 @@ export interface MockBrief {
   additionalInformation: string;
   /**
    * Target total messages — even, between MOCK_MIN_MESSAGES and MOCK_MAX_MESSAGES.
-   * Approximate: the dialogue may land within ±20% (`MOCK_TURN_TOLERANCE`) of it.
+   * Approximate: the dialogue must reach 80% of the target but may exceed it by any amount.
    */
   length: number;
 }
@@ -281,11 +279,11 @@ export interface MockTurn {
   — JSON-only instructions, English only, level-appropriate language, with the `AUTO`
   branch (`"The learner's English level is unknown; infer an appropriate level ..."`).
   The **detail requirements** are explicit in the generation prompt:
-  - **approximately** `length` turns — treat the number as a target, not a quota:
-    shorten or extend the dialogue when the situation naturally calls for it, staying
-    within ±20% (`MOCK_TURN_TOLERANCE`); always alternate and always **start with the
-    AI**; prefer ending on the learner's turn, but a closing AI line is acceptable;
-    never pad with filler turns just to reach the number;
+  - **approximately** `length` turns — treat the number as a pacing target, never a
+    maximum: the dialogue must reach 80% of the target but may exceed it by any amount
+    when depth or natural follow-up needs more turns. Always alternate and always
+    **start with the AI**; prefer ending on the learner's turn, but a closing AI line is
+    acceptable; never pad with filler turns just to reach the number;
   - **the questions come from the side that would ask them in real life.** The prompt
     names both roles and gives the rule plus worked examples: a **job interview** → the
     AI is the interviewer and asks about experience, skills and motivation, while the
@@ -295,16 +293,29 @@ export interface MockTurn {
     small talk → both. The outline's `question_asker` is passed into the prompt, and the
     AI must **not** be forced to ask questions when the situation gives that role to the
     learner;
-  - the **asking side** ends its turns with a concrete question; the **answering side**
-    answers in detail, adds a fact of its own, and asks back only where a real person
-    would (`"And how did that go?"`);
-  - each AI turn `MOCK_MIN_AI_WORDS`–`MOCK_MAX_WORDS` words — never a bare "OK" or
-    "Tell me more";
-  - each learner turn `MOCK_MIN_LEARNER_WORDS`–`MOCK_MAX_WORDS` words, written at the
-    learner's level, plausible as their own words;
+  - the question-leading side asks only when a question advances a substantive topic or
+    obtains necessary clarification; it is **not** forced to end every turn with a
+    question. The **answering side** gives a deep answer: direct response,
+    step-by-step mechanism/reasoning, concrete
+    example, trade-offs/alternatives, when to choose each option, practical effects,
+    edge cases and common mistakes where relevant. A substantive answer normally has at
+    least `MOCK_MIN_DETAILED_ANSWER_WORDS` words and has **no maximum length**;
+  - technical comparison answers must go beyond definitions (for example, `git merge`
+    vs `git rebase` covers history shape, commands/workflow, collaboration trade-offs,
+    conflicts and the risk of rebasing shared history);
   - concrete specifics (names, places, numbers, times, examples), no stage directions,
     no asterisks, no bullet lists, no placeholders like `[Your name]`, no meta
     commentary, no duplicated phrasing;
+  - both speakers stay fully in character and treat the situation as actually happening.
+    The outline, title and spoken dialogue never call it a mock, practice, rehearsal,
+    role-play, simulation, exercise or lesson. The first turn opens exactly as a real
+    person would (for example, a real interviewer greets briefly and asks the first
+    interview question instead of announcing a "mock technical interview");
+  - stop immediately after the last substantive answer. Never add a debrief, performance
+    evaluation, praise, readiness/confidence question, practice summary, offer to
+    continue or reciprocal thank-you exchange. A closing line is allowed only when it
+    carries necessary real-world next steps/instructions and does not trigger an empty
+    reply;
   - every item of `additionalInformation` must appear as a question or point **spoken by
     the side that would raise it** in that situation (when present);
   - when an outline is supplied, its beats and questions drive the order.
@@ -399,12 +410,11 @@ All three tasks below (menu, mock form, builder) are **UI tasks**: open the
 hierarchy, states and accessibility behaviour there, then keep the surrounding code
 style. Every new screen uses `ScreenTitleBar`; the sheet is not a screen.
 
-### 2.6.1 Conversation-start menu (`ConversationStartMenu`)
+### 2.6.1 Conversation actions menu (`ConversationStartMenu`)
 
-- Bottom sheet, same visual grammar as `MessageActionsMenu` (fade modal, backdrop,
-  rounded top corners, header row with a Close control).
-- Header: **"Start a conversation"**. Three rows, each with a title, one-line
-  description and a trailing chevron:
+- Anchored popover using the shared `ContextMenu`, opened beside the Chat header's `•••`
+  trigger and dismissed by its backdrop or Android back.
+- Three creation rows with semantic icons:
 
   | Title | Description |
   | --- | --- |
@@ -412,10 +422,12 @@ style. Every new screen uses `ScreenTitleBar`; the sheet is not a screen.
   | New mock conversation | Let the AI write a detailed dialogue from a situation. |
   | New custom conversation | Type both sides of a dialogue yourself. |
 
-- In server mode only **New conversation** is listed, with a short line explaining the
-  other two need serverless mode (no dead controls).
-- testIDs: `chat-menu-modal`, `chat-menu-backdrop`, `conversation-menu-close`,
-  `conversation-menu-new`, `conversation-menu-mock`, `conversation-menu-custom`.
+- In server mode only **New conversation** is listed (no dead controls).
+- For an open custom conversation, **Edit conversation** is the first row and reopens
+  that session in the custom builder.
+- testIDs: `conversation-menu`, `conversation-menu-backdrop`,
+  `conversation-menu-edit`, `conversation-menu-new`, `conversation-menu-mock`,
+  `conversation-menu-custom`.
 
 ### 2.6.2 Mock conversation form (`MockConversationScreen`)
 
@@ -498,8 +510,8 @@ style. Every new screen uses `ScreenTitleBar`; the sheet is not a screen.
   otherwise.
 - For `kind === 'custom'`:
   - the composer and its send action are **not rendered**;
-  - the header gains an **Edit** action that opens
-    `CustomConversation: { sessionId }`;
+  - the header context menu gains an **Edit conversation** action that opens
+    `CustomConversation: { sessionId }` (there is no separate Edit button);
   - `MessageActionsMenu` receives `aiActionsEnabled={false}` so **Improve my English**
     and **Suggest replies** are not offered (Copy / Select text / Read aloud remain);
   - grammar auto-check is **not** run for this session (no requests in the background);
@@ -560,10 +572,12 @@ no improvement).
 
 A generated dialogue must be **detailed**, and its questions must come from the side
 that would ask them in real life (job interview → the AI asks, doctor's visit → the
-learner asks). The asking side ends its turns with a concrete question; the answering
-side answers in detail and adds facts of its own. Every turn is a full, plausible
-sentence written at the learner's level. One-word turns, placeholders, stage directions
-and repeated phrasing are contract violations.
+learner asks). Questions appear only when they advance a substantive topic; no side is
+forced to end every turn with one. The answering side responds in depth and adds facts
+of its own. After the final substantive answer, the dialogue stops without a debrief,
+readiness check, practice summary or reciprocal thank-you exchange. Every turn is a
+full, plausible sentence written at the learner's level. One-word turns, placeholders,
+stage directions and repeated phrasing are contract violations.
 
 ## Rule 5 — Atomic persistence
 
@@ -685,10 +699,10 @@ Priority: `P1`
 - JSON extraction must tolerate code fences and surrounding prose (same technique as
   `serverless/topicGeneration.ts`).
 - The generation prompt must state every detail requirement from §2.3, including the
-  **approximate** target turn count (±20%, never padded with filler just to hit the
-  number), the alternate-roles-starting-with-the-AI rule, the per-turn word bounds, "no
-  placeholders / no stage directions", and that each item of `additionalInformation`
-  appears as a real question in the dialogue.
+  **approximate** target turn count (80% minimum, no upper limit, never padded with filler
+  just to hit the number), the alternate-roles-starting-with-the-AI rule, deeply detailed
+  answers with no word ceiling, "no placeholders / no stage directions", and that each
+  item of `additionalInformation` appears as a real question in the dialogue.
 - The prompts must carry the **question-flow rule** of §2.3: work out who would ask in
   the real situation and put the questions there, spelling out at least the job
   interview (the AI asks) and the doctor's-visit (the learner asks) examples. The
@@ -720,11 +734,11 @@ Priority: `P1`
 - `parseMockConversation`: valid `{ "turns": [...] }`; bare array; `'ai'`/`'learner'`
   role synonyms normalized; empty turns dropped; non-alternating roles rejected;
   a conversation not starting with `assistant` rejected; an empty `content` rejected;
-  a count below 80% or above 120% of the target rejected; a count inside that band
-  returned **exactly as generated** (no trimming to the target, no padding);
+  a count below 80% of the target rejected; any count at or above that floor returned
+  **exactly as generated** with no upper limit (no trimming to the target, no padding);
   unparseable text rejected.
-- `isAcceptableTurnCount`: target 20 accepts 16–24 and rejects 15 and 25; target 8
-  accepts 6–10 and rejects 5 and 11.
+- `isAcceptableTurnCount`: target 20 accepts 16, 25 or 100 and rejects 15; target 8
+  accepts 6, 11 or 40 and rejects 5.
 - No HTTP client or storage is touched.
 - `pnpm lint`, `pnpm typecheck`, `pnpm test` pass.
 
@@ -816,10 +830,10 @@ before designing the sheet, and keep the surrounding Chat header pattern.**
   screens in `mobile/src/navigation/MainNavigator.tsx`:
   `MockConversation: undefined` and `CustomConversation: { sessionId?: number } | undefined`.
   Both must stay valid parameterless deep-link targets for the guide.
-- Create `mobile/src/components/ConversationStartMenu.tsx` per §2.6.1: a bottom sheet
-  over a dismissible backdrop with the three described rows, the server-mode gating and
-  the documented testIDs. It reports the selected option upward and closes on Close, a
-  backdrop tap and Android back.
+- Create `mobile/src/components/ConversationStartMenu.tsx` per §2.6.1: an anchored
+  context-menu wrapper with the three described rows, server-mode gating and documented
+  testIDs. It reports the selected option upward and closes on a backdrop tap and
+  Android back.
 - In `mobile/src/screens/ChatScreen.tsx`:
   - replace the header's inline **New** link with the `•••` menu trigger
     (testID `chat-open-menu`) rendering `Icon name="more"`;
@@ -832,14 +846,14 @@ before designing the sheet, and keep the surrounding Chat header pattern.**
 
 ### Acceptance criteria
 
-- Tapping `chat-open-menu` opens the sheet; Close, a backdrop tap and Android back close
+- Tapping `chat-open-menu` opens the context menu; a backdrop tap and Android back close
   it.
 - Selecting **New conversation** navigates to `NewConversation`; **New mock
   conversation** to `MockConversation`; **New custom conversation** to
   `CustomConversation` (each with the sheet dismissed).
 - In serverless mode all three rows are listed; in server mode only **New
   conversation** is listed and no mock/custom navigation is possible.
-- The sheet is an accessibility modal (`accessibilityViewIsModal`) and every row is a
+- The popover is an accessibility modal (`accessibilityViewIsModal`) and every row is a
   labelled button with its description read out.
 - The no-session action opens the sheet instead of navigating directly.
 - Tests (RTL): open/close paths, all three navigations, server-mode gating, accessibility
@@ -966,7 +980,8 @@ before deciding the read-only states, and keep `ScreenTitleBar` on the screen.**
 - In `mobile/src/screens/ChatScreen.tsx`, branch on the loaded session's `kind` per
   §2.7:
   - hide the composer and its send action for `kind === 'custom'`;
-  - show an **Edit** header action that opens `CustomConversation: { sessionId }`;
+  - show **Edit conversation** inside the header context menu (not as a separate button),
+    opening `CustomConversation: { sessionId }`;
   - do not run grammar auto-check for these sessions;
   - pass `aiActionsEnabled={false}` to `MessageActionsMenu`;
   - render the empty-conversation hint "Add messages in the editor."
@@ -977,8 +992,8 @@ before deciding the read-only states, and keep `ScreenTitleBar` on the screen.**
 
 ### Acceptance criteria
 
-- Opening a custom conversation shows the messages with no composer, no send control
-  and an **Edit** action that navigates to the builder.
+- Opening a custom conversation shows the messages with no composer or send control;
+  **Edit conversation** in the `•••` context menu navigates to the builder.
 - The message action menu on a custom conversation lists only Copy / Select text /
   Read aloud.
 - No grammar auto-check request is fired for a custom conversation (assert with a fake
@@ -1078,8 +1093,8 @@ Priority: `P2`
   detail rules of a mock dialogue (including who asks the questions in an interview
   versus a doctor's visit), the AI request budget (mock: 1 request at ≤ 12 messages,
   2 from 14 messages up; custom: 0), what the learner controls (situation, extra
-  information, the approximate length slider — the AI may vary the count by up to
-  ±20% — and both sides of a custom dialogue), and a `tryIt` deep link to
+  information, the approximate length slider — the AI may be up to 20% shorter and has
+  no upper turn limit — and both sides of a custom dialogue), and a `tryIt` deep link to
   `MockConversation`. `mode: 'serverless'` (the entry explains the options are
   serverless-only).
 - Icons must come from the existing seam (`chat`, `edit`, `generate` are enough).

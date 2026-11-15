@@ -628,7 +628,7 @@ describe('TASK-117 serverless journey', () => {
       ).toBeOnTheScreen(),
     );
     expect(within(top('chat-screen')).queryByTestId('chat-composer')).toBeNull();
-    expect(within(top('chat-screen')).getByTestId('chat-edit-custom')).toBeOnTheScreen();
+    expect(within(top('chat-screen')).queryByTestId('chat-edit-custom')).toBeNull();
     expect(fake.completeRequests).toHaveLength(0);
     expect(fake.streamRequests).toHaveLength(0);
     expect(await sqlRows('SELECT kind, title, topic FROM sessions')).toEqual([
@@ -639,7 +639,9 @@ describe('TASK-117 serverless journey', () => {
       },
     ]);
 
-    await pressTop('chat-edit-custom');
+    await pressTop('chat-open-menu');
+    await waitFor(() => expect(top('conversation-menu-edit')).toBeOnTheScreen());
+    await pressTop('conversation-menu-edit');
     await waitFor(() => expect(top('custom-message-input-2')).toBeOnTheScreen());
     await fireEvent.changeText(
       top('custom-message-input-2'),

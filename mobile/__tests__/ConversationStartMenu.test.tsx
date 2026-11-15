@@ -9,8 +9,10 @@ import { ThemeProvider } from '../src/theme/ThemeContext';
 interface Overrides {
   visible?: boolean;
   serverless?: boolean;
+  editEnabled?: boolean;
   onClose?: () => void;
   onSelect?: (option: ConversationStartOption) => void;
+  onEdit?: () => void;
 }
 
 async function renderMenu(overrides: Overrides = {}) {
@@ -18,9 +20,12 @@ async function renderMenu(overrides: Overrides = {}) {
     <ThemeProvider>
       <ConversationStartMenu
         visible={overrides.visible ?? true}
+        anchor={{ x: 320, y: 80 }}
         serverless={overrides.serverless ?? true}
+        editEnabled={overrides.editEnabled}
         onClose={overrides.onClose ?? (() => undefined)}
         onSelect={overrides.onSelect ?? (() => undefined)}
+        onEdit={overrides.onEdit}
       />
     </ThemeProvider>,
   );
@@ -29,34 +34,27 @@ async function renderMenu(overrides: Overrides = {}) {
 describe('ConversationStartMenu', () => {
   it('renders nothing while closed', async () => {
     await renderMenu({ visible: false });
-    expect(screen.queryByTestId('chat-menu-modal')).toBeNull();
+    expect(screen.queryByTestId('conversation-menu')).toBeNull();
   });
 
   it('shows all three labelled options in serverless mode', async () => {
     await renderMenu();
 
     const expected = [
-      [
-        'conversation-menu-new',
-        'New conversation. Chat with the AI tutor about a topic or your questions.',
-      ],
-      [
-        'conversation-menu-mock',
-        'New mock conversation. Let the AI write a detailed dialogue from a situation.',
-      ],
-      [
-        'conversation-menu-custom',
-        'New custom conversation. Type both sides of a dialogue yourself.',
-      ],
+      ['conversation-menu-new', 'New conversation'],
+      ['conversation-menu-mock', 'New mock conversation'],
+      ['conversation-menu-custom', 'New custom conversation'],
     ] as const;
+    expect(screen.getAllByRole('menuitem').map(item => item.props.testID)).toEqual(
+      expected.map(([testID]) => testID),
+    );
     for (const [testID, label] of expected) {
       const row = screen.getByTestId(testID);
-      expect(row.props.accessibilityRole).toBe('button');
+      expect(row.props.accessibilityRole).toBe('menuitem');
       expect(row.props.accessibilityLabel).toBe(label);
+      expect(row).toHaveTextContent(label);
     }
-    expect(screen.getByTestId('conversation-menu-content').props.accessibilityViewIsModal).toBe(
-      true,
-    );
+    expect(screen.getByTestId('conversation-menu-sheet').props.accessibilityViewIsModal).toBe(true);
   });
 
   it('closes before reporting a selected option', async () => {
@@ -71,27 +69,46 @@ describe('ConversationStartMenu', () => {
     expect(calls).toEqual(['close', 'mock']);
   });
 
-  it('closes from Close, the backdrop and Android back', async () => {
+  it('closes from the backdrop and Android back', async () => {
     const onClose = jest.fn();
     await renderMenu({ onClose });
 
-    await fireEvent.press(screen.getByTestId('conversation-menu-close'));
-    await fireEvent.press(screen.getByTestId('chat-menu-backdrop'));
+    await fireEvent.press(screen.getByTestId('conversation-menu-backdrop'));
     await act(async () => {
-      screen.getByTestId('chat-menu-modal').props.onRequestClose();
+      screen.getByTestId('conversation-menu').props.onRequestClose();
     });
 
-    expect(onClose).toHaveBeenCalledTimes(3);
+    expect(onClose).toHaveBeenCalledTimes(2);
   });
 
-  it('shows only the standard option and an explanation in server mode', async () => {
+  it('shows only the standard creation option in server mode', async () => {
     await renderMenu({ serverless: false });
 
     expect(screen.getByTestId('conversation-menu-new')).toBeOnTheScreen();
     expect(screen.queryByTestId('conversation-menu-mock')).toBeNull();
     expect(screen.queryByTestId('conversation-menu-custom')).toBeNull();
-    expect(screen.getByTestId('conversation-menu-server-note')).toHaveTextContent(
-      /need serverless mode/i,
+  });
+
+  it('puts Edit after New conversation for an open custom conversation', async () => {
+    const calls: string[] = [];
+    await renderMenu({
+      editEnabled: true,
+      onClose: () => calls.push('close'),
+      onEdit: () => calls.push('edit'),
+    });
+
+    const items = screen.getAllByRole('menuitem');
+    expect(items.map(item => item.props.testID)).toEqual([
+      'conversation-menu-new',
+      'conversation-menu-edit',
+      'conversation-menu-mock',
+      'conversation-menu-custom',
+    ]);
+    expect(screen.getByTestId('conversation-menu-edit').props.accessibilityLabel).toBe(
+      'Edit conversation',
     );
+    expect(screen.getByTestId('conversation-menu-edit')).toHaveTextContent(/Edit conversation/);
+    await fireEvent.press(screen.getByTestId('conversation-menu-edit'));
+    expect(calls).toEqual(['close', 'edit']);
   });
 });

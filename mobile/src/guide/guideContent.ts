@@ -87,7 +87,7 @@ export const guideEntries: Record<GuideId, GuideEntry> = {
       'Choose New conversation for an open-ended topic chat. Add a topic or questions, or let the AI choose.',
       'Choose New mock conversation, describe the situation and add any questions or facts that must appear. Pick an approximate length, then Generate conversation.',
       'For a target of 8–12 messages the AI writes the conversation in one request. Targets from 14–30 use one outline request and one conversation request.',
-      'Choose New custom conversation to type the AI and learner messages yourself. Messages must alternate; Save opens the result read-only in Chat, where Edit returns to the builder.',
+      'Choose New custom conversation to type the AI and learner messages yourself. Messages must alternate; Save opens the result read-only in Chat, where ••• > Edit conversation returns to the builder.',
       'Every saved mode appears in History and can be reopened, renamed or deleted. Mock and custom rows carry a badge so they are easy to recognize.',
     ],
     aiIntro: 'The selected creation mode determines the complete request budget:',
@@ -100,7 +100,7 @@ export const guideEntries: Record<GuideId, GuideEntry> = {
       {
         action: 'Mock conversation — target 8, 10 or 12 messages',
         requests: '1 request',
-        note: 'The target is approximate; a valid result may vary by up to ±20%.',
+        note: 'The target is approximate: the result must reach 80% of it but may be longer without a cap.',
       },
       {
         action: 'Mock conversation — target 14–30 messages',
@@ -114,10 +114,11 @@ export const guideEntries: Record<GuideId, GuideEntry> = {
       },
     ],
     promptTips: [
-      'You control the mock situation, additional information and approximate length. The AI may vary the count by up to ±20% (80%–120% of the target) instead of padding or trimming the dialogue.',
+      'You control the mock situation, additional information and approximate length. The AI must reach 80% of the target but may exceed it by any amount when useful detail needs more turns; nothing is trimmed or padded.',
+      'Substantive answers have no word ceiling. They explain how and why, give concrete examples, compare trade-offs and alternatives, and cover practical effects, edge cases and common mistakes instead of stopping after short definitions.',
       'The dialogue alternates sides, starts with the AI and uses full, plausible, level-appropriate sentences with concrete details — no placeholders or stage directions.',
       'Questions come from whoever would ask them in the real situation. When the learner is a job candidate, the AI interviewer asks; when the learner is a patient visiting a doctor, the learner asks about symptoms, causes and treatment. If the learner has the opposite role, the sides reverse.',
-      'The asking side uses concrete questions. The answering side responds in detail and adds useful facts instead of one-word filler.',
+      'Questions are concrete and appear only when they advance the topic. Answers respond in depth and add useful facts; the dialogue stops after the last substantive answer without a debrief, readiness check or thank-you exchange.',
       'In a custom conversation you control both sides verbatim. Its optional situation becomes context if you later continue through an AI-capable mode.',
     ],
     tips: [

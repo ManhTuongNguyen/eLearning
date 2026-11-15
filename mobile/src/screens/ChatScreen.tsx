@@ -85,11 +85,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { ChatMessage } from '../api/sessions';
 import { toErrorMessage, useAuth } from '../auth/AuthContext';
+import type { ContextMenuAnchor } from '../components/ContextMenu';
+import { ConversationKindBadge } from '../components/ConversationKindBadge';
 import {
   ConversationStartMenu,
   type ConversationStartOption,
 } from '../components/ConversationStartMenu';
-import { ConversationKindBadge } from '../components/ConversationKindBadge';
 import { Icon } from '../components/Icon';
 import { SCREEN_GUTTER, SCREEN_TOP_SPACING, Screen, ScreenList } from '../components/ScreenLayout';
 import { ScreenTitleBar } from '../components/ScreenTitleBar';
@@ -147,27 +148,9 @@ function createStyles(c: ThemeColors) {
       backgroundColor: c.background,
     },
     headerMenuButton: {
-      width: 48,
-      height: 48,
       alignItems: 'center',
       justifyContent: 'center',
       borderRadius: 24,
-    },
-    headerActions: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-    },
-    editAction: {
-      minHeight: 44,
-      justifyContent: 'center',
-      paddingHorizontal: 6,
-      borderRadius: 10,
-    },
-    editActionText: {
-      fontSize: 15,
-      fontWeight: '700',
-      color: c.accent,
     },
     pressed: {
       opacity: 0.65,
@@ -412,7 +395,9 @@ export function ChatScreen({ route, navigation }: ChatScreenProps) {
   const [session, setSession] = useState<ConversationSession | null>(null);
   const [topicExpanded, setTopicExpanded] = useState(false);
   const [exampleVisible, setExampleVisible] = useState(false);
-  const [startMenuVisible, setStartMenuVisible] = useState(false);
+  const [conversationMenuAnchor, setConversationMenuAnchor] = useState<ContextMenuAnchor | null>(
+    null,
+  );
   const [draft, setDraft] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
   // TASK-AUDIT-008: bumped when the no-session route regains focus so the
@@ -729,6 +714,12 @@ export function ChatScreen({ route, navigation }: ChatScreenProps) {
     [mode, navigation],
   );
 
+  const handleConversationEdit = useCallback(() => {
+    if (isCustomConversation && sessionId !== undefined) {
+      navigation.navigate('CustomConversation', { sessionId });
+    }
+  }, [isCustomConversation, navigation, sessionId]);
+
   /**
    * TASK-078: speaking the same message again acts as a stop toggle; any
    * other message supersedes current playback through the hook.
@@ -886,29 +877,20 @@ export function ChatScreen({ route, navigation }: ChatScreenProps) {
         onBack={() => navigation.goBack()}
         backTestID="chat-back"
         right={
-          <View style={styles.headerActions}>
-            {isCustomConversation && sessionId !== undefined ? (
-              <Pressable
-                style={({ pressed }) => [styles.editAction, pressed && styles.pressed]}
-                onPress={() => navigation.navigate('CustomConversation', { sessionId })}
-                testID="chat-edit-custom"
-                accessibilityRole="button"
-                accessibilityLabel="Edit custom conversation">
-                <Text style={styles.editActionText}>Edit</Text>
-              </Pressable>
-            ) : null}
-            <Pressable
-              style={({ pressed }) => [styles.headerMenuButton, pressed && styles.pressed]}
-              onPress={() => {
-                setStartMenuVisible(true);
-              }}
-              testID="chat-open-menu"
-              accessibilityRole="button"
-              accessibilityLabel="Start a conversation"
-              accessibilityState={{ expanded: startMenuVisible }}>
-              <Icon name="more" color={colors.accent} />
-            </Pressable>
-          </View>
+          <Pressable
+            style={({ pressed }) => [styles.headerMenuButton, pressed && styles.pressed]}
+            onPress={event => {
+              setConversationMenuAnchor({
+                x: event.nativeEvent.pageX,
+                y: event.nativeEvent.pageY - 25,
+              });
+            }}
+            testID="chat-open-menu"
+            accessibilityRole="button"
+            accessibilityLabel="Conversation options"
+            accessibilityState={{ expanded: conversationMenuAnchor !== null }}>
+            <Icon name="more" color={colors.accent} />
+          </Pressable>
         }
       />
 
@@ -938,8 +920,11 @@ export function ChatScreen({ route, navigation }: ChatScreenProps) {
           <Text style={styles.emptyHint}>Start a new conversation to practice English.</Text>
           <Pressable
             style={styles.retryButton}
-            onPress={() => {
-              setStartMenuVisible(true);
+            onPress={event => {
+              setConversationMenuAnchor({
+                x: event.nativeEvent.pageX,
+                y: event.nativeEvent.pageY - 25,
+              });
             }}
             testID="chat-start-new"
             accessibilityRole="button"
@@ -1014,12 +999,12 @@ export function ChatScreen({ route, navigation }: ChatScreenProps) {
               initialNumToRender={CHAT_LIST_INITIAL_NUM_TO_RENDER}
               maxToRenderPerBatch={CHAT_LIST_MAX_TO_RENDER_PER_BATCH}
               windowSize={CHAT_LIST_WINDOW_SIZE}
-               ListEmptyComponent={
-                 <Text style={styles.emptyHint} testID="chat-empty">
-                   {isCustomConversation
-                     ? 'Add messages in the editor.'
-                     : 'Say hello to start the conversation.'}
-                 </Text>
+              ListEmptyComponent={
+                <Text style={styles.emptyHint} testID="chat-empty">
+                  {isCustomConversation
+                    ? 'Add messages in the editor.'
+                    : 'Say hello to start the conversation.'}
+                </Text>
               }
               testID="chat-list"
             />
@@ -1153,12 +1138,15 @@ export function ChatScreen({ route, navigation }: ChatScreenProps) {
         </>
       )}
       <ConversationStartMenu
-        visible={startMenuVisible}
+        visible={conversationMenuAnchor !== null}
+        anchor={conversationMenuAnchor}
         serverless={modeStatus === 'ready' && mode === 'serverless'}
+        editEnabled={isCustomConversation && sessionId !== undefined}
         onClose={() => {
-          setStartMenuVisible(false);
+          setConversationMenuAnchor(null);
         }}
         onSelect={handleConversationStart}
+        onEdit={handleConversationEdit}
       />
     </Screen>
   );

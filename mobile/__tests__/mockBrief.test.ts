@@ -6,9 +6,7 @@ import {
   isAcceptableTurnCount,
   MOCK_MAX_EXTRA_INFO_CHARS,
   MOCK_MAX_SITUATION_CHARS,
-  MOCK_MAX_WORDS,
-  MOCK_MIN_AI_WORDS,
-  MOCK_MIN_LEARNER_WORDS,
+  MOCK_MIN_DETAILED_ANSWER_WORDS,
   MockBriefError,
   MockContractError,
   type MockOutline,
@@ -93,6 +91,8 @@ describe('mock prompt builders', () => {
     expect(buildMockOutlineSystemPrompt()).toMatch(/no markdown/i);
     expect(buildMockConversationSystemPrompt()).toMatch(/ONLY valid JSON/i);
     expect(buildMockConversationSystemPrompt()).toContain('"turns"');
+    expect(buildMockOutlineSystemPrompt()).toMatch(/must not describe the event as a mock/i);
+    expect(buildMockConversationSystemPrompt()).toMatch(/situation is actually happening/i);
   });
 
   test('outline prompt carries level, situation and question-flow examples', () => {
@@ -104,6 +104,8 @@ describe('mock prompt builders', () => {
     expect(prompt).toMatch(/learner is the interviewer[\s\S]*reverse/i);
     expect(prompt).toMatch(/doctor's visit[\s\S]*learner is the patient/i);
     expect(prompt).toMatch(/learner is the doctor[\s\S]*reverse/i);
+    expect(prompt).toMatch(/Stay fully in character/i);
+    expect(prompt).toMatch(/Never say or imply[\s\S]*mock[\s\S]*practice/i);
   });
 
   test('generation prompt states every detail rule and embeds the outline', () => {
@@ -111,14 +113,32 @@ describe('mock prompt builders', () => {
     expect(prompt).toContain(brief.situation);
     expect(prompt).toContain(brief.additionalInformation);
     expect(prompt).toContain('approximately 20 turns');
-    expect(prompt).toContain('±20%');
-    expect(prompt).toMatch(/target, not a quota/i);
+    expect(prompt).toContain('at least 16 substantive turns');
+    expect(prompt).toMatch(/never a maximum/i);
+    expect(prompt).toMatch(/as many additional turns/i);
     expect(prompt).toMatch(/never pad with filler/i);
     expect(prompt).toMatch(/alternate strictly/i);
     expect(prompt).toMatch(/first turn must be the AI/i);
-    expect(prompt).toContain(`${MOCK_MIN_AI_WORDS}–${MOCK_MAX_WORDS}`);
-    expect(prompt).toContain(`${MOCK_MIN_LEARNER_WORDS}–${MOCK_MAX_WORDS}`);
+    expect(prompt).toContain(`at least ${MOCK_MIN_DETAILED_ANSWER_WORDS}`);
+    expect(prompt).toMatch(/no maximum length/i);
+    expect(prompt).toMatch(/explain how and why it works step by step/i);
+    expect(prompt).toMatch(/concrete real-world example/i);
+    expect(prompt).toMatch(/trade-offs or alternatives/i);
+    expect(prompt).toMatch(/git merge versus git rebase/i);
+    expect(prompt).toMatch(/danger of rebasing shared history/i);
+    expect(prompt).toMatch(/Do not force every turn[\s\S]*end in a question/i);
+    expect(prompt).toMatch(/final substantive answer may be the final turn/i);
+    expect(prompt).toMatch(/End immediately after the last substantive answer/i);
+    expect(prompt).toMatch(/readiness\/confidence question/i);
+    expect(prompt).toMatch(/must not trigger an otherwise empty reply/i);
+    expect(prompt).not.toContain('The asking side must end its turns with a concrete question');
     expect(prompt).toMatch(/No placeholders, no stage directions/i);
+    expect(prompt).toMatch(/first spoken line must be an authentic opening/i);
+    expect(prompt).toContain('Never open by saying “mock interview,”');
+    expect(prompt).toContain('Thanks for joining us today.');
+    expect(prompt).toContain('Could you tell me how you use Git and GitHub in your work?');
+    expect(prompt).toMatch(/Stay fully in character/i);
+    expect(prompt).toMatch(/Never say or imply[\s\S]*role-play[\s\S]*simulation/i);
     expect(prompt).toMatch(/Every item in Additional information/i);
     expect(prompt).toMatch(/job interview[\s\S]*AI is the interviewer/i);
     expect(prompt).toMatch(/learner is the interviewer[\s\S]*reverse/i);
@@ -222,8 +242,8 @@ describe('mock conversation parsing', () => {
     expect(parseMockConversation(JSON.stringify({ turns: payload }), 8)).toEqual(turns(8));
   });
 
-  test('keeps an in-band count exactly as generated', () => {
-    const generated = turns(9);
+  test('keeps every generated turn when the conversation exceeds the target', () => {
+    const generated = turns(40);
     expect(parseMockConversation(JSON.stringify({ turns: generated }), 8)).toEqual(generated);
   });
 
@@ -245,7 +265,7 @@ describe('mock conversation parsing', () => {
     expect(() => parseMockConversation(JSON.stringify(payload), 8)).toThrow(/non-empty content/i);
   });
 
-  test.each([5, 11])('rejects %s turns for a target of 8', count => {
+  test.each([5])('rejects %s turns for a target of 8', count => {
     expect(() => parseMockConversation(JSON.stringify(turns(count)), 8)).toThrow(
       MockContractError,
     );
@@ -261,11 +281,13 @@ describe('turn-count tolerance', () => {
     [20, 16, true],
     [20, 24, true],
     [20, 15, false],
-    [20, 25, false],
+    [20, 25, true],
+    [20, 100, true],
     [8, 6, true],
     [8, 10, true],
     [8, 5, false],
-    [8, 11, false],
+    [8, 11, true],
+    [8, 40, true],
   ])('target %s with actual %s is %s', (target, actual, expected) => {
     expect(isAcceptableTurnCount(actual, target)).toBe(expected);
   });
