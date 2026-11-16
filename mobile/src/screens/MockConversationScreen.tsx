@@ -188,7 +188,7 @@ export function MockConversationScreen({ navigation }: MockConversationScreenPro
             <Text style={styles.guidance}>Required. Describe who you are and what will happen.</Text>
             <TextInput
               style={[styles.input, styles.situationInput]}
-              placeholder="I am a software developer preparing for an interview. Help me get ready for a conversation about AI."
+              placeholder="I am planning a trip to Japan next month. Help me practise asking for directions and ordering food."
               placeholderTextColor={colors.textMuted}
               multiline
               maxLength={MOCK_MAX_SITUATION_CHARS}
@@ -211,7 +211,7 @@ export function MockConversationScreen({ navigation }: MockConversationScreenPro
             <Text style={styles.guidance}>Optional questions or details, one per line.</Text>
             <TextInput
               style={[styles.input, styles.extraInput]}
-              placeholder="Questions you want in the conversation, one per line. e.g. What experience do you have with machine learning?"
+              placeholder="Questions you want in the conversation, one per line. e.g. How do I ask for the bill politely?"
               placeholderTextColor={colors.textMuted}
               multiline
               maxLength={MOCK_MAX_EXTRA_INFO_CHARS}
