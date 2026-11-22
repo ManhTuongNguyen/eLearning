@@ -250,7 +250,9 @@ describe('mock conversation parsing', () => {
   test('rejects a dialogue that does not start with assistant', () => {
     const payload = turns(8);
     payload[0] = { role: 'user', content: 'Learner starts' };
-    expect(() => parseMockConversation(JSON.stringify(payload), 8)).toThrow(/start with the assistant/i);
+    expect(() => parseMockConversation(JSON.stringify(payload), 8)).toThrow(
+      /start with the assistant/i,
+    );
   });
 
   test('rejects non-alternating roles', () => {
@@ -266,9 +268,7 @@ describe('mock conversation parsing', () => {
   });
 
   test.each([5])('rejects %s turns for a target of 8', count => {
-    expect(() => parseMockConversation(JSON.stringify(turns(count)), 8)).toThrow(
-      MockContractError,
-    );
+    expect(() => parseMockConversation(JSON.stringify(turns(count)), 8)).toThrow(MockContractError);
   });
 
   test('rejects unparseable text', () => {

@@ -233,9 +233,9 @@ describe('generateMockConversation', () => {
 
   test('MockGenerationError is a typed error', () => {
     const contractError = new Error('bad output');
-    expect(
-      new MockGenerationError('Readable failure', contractError as never),
-    ).toBeInstanceOf(MockGenerationError);
+    expect(new MockGenerationError('Readable failure', contractError as never)).toBeInstanceOf(
+      MockGenerationError,
+    );
   });
 });
 

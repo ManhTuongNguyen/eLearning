@@ -6,9 +6,9 @@ import { getLocalDatabase } from '../src/db/database';
 import type { SqlDriver } from '../src/db/driver';
 import { migrateDatabase } from '../src/db/migrations';
 import type { CustomConversationScreenProps } from '../src/navigation/types';
+import { CustomConversationScreen } from '../src/screens/CustomConversationScreen';
 import { createProviderClient } from '../src/serverless/providerRegistry';
 import { loadServerlessConfig } from '../src/serverless/settings';
-import { CustomConversationScreen } from '../src/screens/CustomConversationScreen';
 import { ThemeProvider } from '../src/theme/ThemeContext';
 import { openSqlJsDriver } from '../testing/sqlJsDriver';
 
@@ -94,7 +94,9 @@ describe('CustomConversationScreen', () => {
     expect(screen.getByText('You')).toBeOnTheScreen();
     expect(screen.getByTestId('custom-message-input--2').props.autoFocus).toBe(true);
     expect(screen.getByTestId('custom-add-user').props.accessibilityState.disabled).toBe(true);
-    expect(screen.getByTestId('custom-add-assistant').props.accessibilityState.disabled).toBe(false);
+    expect(screen.getByTestId('custom-add-assistant').props.accessibilityState.disabled).toBe(
+      false,
+    );
     expect(
       StyleSheet.flatten(screen.getByTestId('custom-message-bubble--2').props.style).alignSelf,
     ).toBe('flex-end');
@@ -198,10 +200,9 @@ describe('CustomConversationScreen', () => {
     );
 
     expect(await repository.readSession(created.session.id)).toEqual(metadataBefore);
-    expect((await repository.listMessages(created.session.id)).map(message => message.content)).toEqual([
-      'What would you like?',
-      'Scrambled eggs and whole-wheat toast, please.',
-    ]);
+    expect(
+      (await repository.listMessages(created.session.id)).map(message => message.content),
+    ).toEqual(['What would you like?', 'Scrambled eggs and whole-wheat toast, please.']);
     expect(mockedLoadConfig).not.toHaveBeenCalled();
     expect(mockedCreateProviderClient).not.toHaveBeenCalled();
     expect(complete).not.toHaveBeenCalled();

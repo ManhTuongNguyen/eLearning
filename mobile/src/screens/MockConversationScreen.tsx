@@ -13,6 +13,8 @@ import {
 } from 'react-native';
 
 import { toErrorMessage } from '../auth/AuthContext';
+import { Screen, ScreenScrollView } from '../components/ScreenLayout';
+import { ScreenTitleBar } from '../components/ScreenTitleBar';
 import {
   MOCK_DEFAULT_LENGTH,
   MOCK_LENGTH_STEP,
@@ -25,8 +27,6 @@ import {
   requestsForLength,
   snapMockLength,
 } from '../conversation/mockBrief';
-import { Screen, ScreenScrollView } from '../components/ScreenLayout';
-import { ScreenTitleBar } from '../components/ScreenTitleBar';
 import { getLocalDatabase } from '../db/database';
 import type { MockConversationScreenProps } from '../navigation/types';
 import {
@@ -106,8 +106,7 @@ export function MockConversationScreen({ navigation }: MockConversationScreenPro
   }, [navigation]);
 
   const requestCount = requestsForLength(length);
-  const canGenerate =
-    situation.trim().length > 0 && configStatus === 'ready' && !generating;
+  const canGenerate = situation.trim().length > 0 && configStatus === 'ready' && !generating;
 
   const handleGenerate = useCallback(async () => {
     if (!canGenerate || generationInFlightRef.current) {
@@ -185,7 +184,9 @@ export function MockConversationScreen({ navigation }: MockConversationScreenPro
                 {situation.length}/{MOCK_MAX_SITUATION_CHARS}
               </Text>
             </View>
-            <Text style={styles.guidance}>Required. Describe who you are and what will happen.</Text>
+            <Text style={styles.guidance}>
+              Required. Describe who you are and what will happen.
+            </Text>
             <TextInput
               style={[styles.input, styles.situationInput]}
               placeholder="I am planning a trip to Japan next month. Help me practise asking for directions and ordering food."
@@ -264,8 +265,8 @@ export function MockConversationScreen({ navigation }: MockConversationScreenPro
               <Text style={styles.rangeText}>{MOCK_MAX_MESSAGES}</Text>
             </View>
             <Text style={styles.guidance}>
-              This approximate total includes both speakers. The dialogue may be naturally shorter or
-              longer.
+              This approximate total includes both speakers. The dialogue may be naturally shorter
+              or longer.
             </Text>
           </View>
 
@@ -324,9 +325,7 @@ export function MockConversationScreen({ navigation }: MockConversationScreenPro
             accessibilityLabel="Generate mock conversation"
             accessibilityState={{ disabled: !canGenerate, busy: generating }}
             testID="mock-generate">
-            {generating ? (
-              <ActivityIndicator size="small" color={colors.onPrimary} />
-            ) : null}
+            {generating ? <ActivityIndicator size="small" color={colors.onPrimary} /> : null}
             <Text style={styles.generateText}>Generate conversation</Text>
           </Pressable>
 
@@ -345,7 +344,7 @@ export function MockConversationScreen({ navigation }: MockConversationScreenPro
 function createStyles(c: ThemeColors) {
   return StyleSheet.create({
     flex: { flex: 1 },
-    content: { paddingTop: 12, gap: 18 },
+    content: { gap: 18 },
     field: { gap: 6 },
     labelRow: {
       flexDirection: 'row',
@@ -361,8 +360,8 @@ function createStyles(c: ThemeColors) {
       borderColor: c.borderStrong,
       borderRadius: 12,
       backgroundColor: c.surface,
-      paddingHorizontal: 14,
-      paddingVertical: 12,
+      paddingHorizontal: 8,
+      paddingVertical: 6,
       fontSize: 15,
       lineHeight: 21,
       color: c.textPrimary,

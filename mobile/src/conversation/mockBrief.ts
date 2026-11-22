@@ -99,13 +99,8 @@ export function normalizeMockBrief(input: Partial<MockBrief>): MockBrief {
   }
   return {
     situation,
-    additionalInformation: clampText(
-      input.additionalInformation,
-      MOCK_MAX_EXTRA_INFO_CHARS,
-    ),
-    length: snapMockLength(
-      typeof input.length === 'number' ? input.length : MOCK_DEFAULT_LENGTH,
-    ),
+    additionalInformation: clampText(input.additionalInformation, MOCK_MAX_EXTRA_INFO_CHARS),
+    length: snapMockLength(typeof input.length === 'number' ? input.length : MOCK_DEFAULT_LENGTH),
   };
 }
 
@@ -307,8 +302,7 @@ export function parseMockBriefJson(raw: string | null | undefined): StoredMockBr
   }
   try {
     const brief = normalizeMockBrief({
-      situation:
-        typeof payload.brief.situation === 'string' ? payload.brief.situation : undefined,
+      situation: typeof payload.brief.situation === 'string' ? payload.brief.situation : undefined,
       additionalInformation:
         typeof payload.brief.additionalInformation === 'string'
           ? payload.brief.additionalInformation

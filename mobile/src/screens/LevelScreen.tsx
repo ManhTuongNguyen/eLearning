@@ -52,7 +52,6 @@ export function createStyles(c: ThemeColors) {
       justifyContent: 'space-between',
     },
     subtitle: {
-      marginTop: 8,
       marginBottom: 12,
       fontSize: 14,
       color: c.textSecondary,

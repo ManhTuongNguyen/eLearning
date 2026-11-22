@@ -191,7 +191,6 @@ export function createStyles(c: ThemeColors) {
       alignItems: 'center',
       gap: 14,
       paddingHorizontal: SCREEN_GUTTER,
-      paddingTop: 12,
       paddingBottom: 40,
     },
     sectionLabel: {

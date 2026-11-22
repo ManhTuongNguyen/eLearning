@@ -699,15 +699,17 @@ describe('HistoryScreen serverless (TASK-090)', () => {
     const customRow = screen.getByTestId('history-item-12');
     const chatRow = screen.getByTestId('history-item-13');
 
-    expect(within(mockRow).getByTestId('conversation-kind-badge-mock').props.accessibilityLabel).toBe(
-      'Mock conversation',
-    );
+    expect(
+      within(mockRow).getByTestId('conversation-kind-badge-mock').props.accessibilityLabel,
+    ).toBe('Mock conversation');
     expect(
       within(customRow).getByTestId('conversation-kind-badge-custom').props.accessibilityLabel,
     ).toBe('Custom conversation');
     expect(within(chatRow).queryByTestId(/conversation-kind-badge-/)).toBeNull();
     expect(screen.getByTestId('history-title-11').props.numberOfLines).toBe(1);
-    expect(StyleSheet.flatten(screen.getByTestId('history-title-11').props.style).flexShrink).toBe(1);
+    expect(StyleSheet.flatten(screen.getByTestId('history-title-11').props.style).flexShrink).toBe(
+      1,
+    );
     expect(screen.getByTestId('history-title-line-11').props.style).toBeTruthy();
   });
 

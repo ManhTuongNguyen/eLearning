@@ -21,11 +21,14 @@ describe('ConversationKindBadge', () => {
   it.each([
     ['mock', 'Mock', 'Mock conversation'],
     ['custom', 'Custom', 'Custom conversation'],
-  ] as const)('renders a non-wrapping %s badge with an accessible label', async (kind, text, label) => {
-    await renderBadge(kind);
-    const badge = screen.getByTestId(`conversation-kind-badge-${kind}`);
-    expect(badge).toHaveTextContent(text);
-    expect(badge.props.accessibilityLabel).toBe(label);
-    expect(StyleSheet.flatten(badge.props.style).flexShrink).toBe(0);
-  });
+  ] as const)(
+    'renders a non-wrapping %s badge with an accessible label',
+    async (kind, text, label) => {
+      await renderBadge(kind);
+      const badge = screen.getByTestId(`conversation-kind-badge-${kind}`);
+      expect(badge).toHaveTextContent(text);
+      expect(badge.props.accessibilityLabel).toBe(label);
+      expect(StyleSheet.flatten(badge.props.style).flexShrink).toBe(0);
+    },
+  );
 });

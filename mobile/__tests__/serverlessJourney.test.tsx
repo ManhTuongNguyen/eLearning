@@ -582,7 +582,9 @@ describe('TASK-117 serverless journey', () => {
 
     // Mock conversations continue as normal chats after creation.
     await pressTop('history-item-1');
-    await waitFor(() => expect(within(top('chat-screen')).getByTestId('chat-composer')).toBeOnTheScreen());
+    await waitFor(() =>
+      expect(within(top('chat-screen')).getByTestId('chat-composer')).toBeOnTheScreen(),
+    );
     fake.enqueueStream({ type: 'success', deltas: ['Thanks for that detailed answer.'] });
     await fireEvent.changeText(top('composer-input'), 'Could we practise one more question?');
     await pressTop('chat-send');

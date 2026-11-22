@@ -110,7 +110,10 @@ function makeSession(overrides: Partial<Session> = {}): Session {
   };
 }
 
-function makeKindSession(kind: 'chat' | 'mock' | 'custom', overrides: Partial<Session> = {}): Session {
+function makeKindSession(
+  kind: 'chat' | 'mock' | 'custom',
+  overrides: Partial<Session> = {},
+): Session {
   return { ...makeSession(overrides), kind } as Session & { kind: typeof kind };
 }
 
@@ -938,7 +941,9 @@ describe('ChatScreen', () => {
     mockedSessions.getSession.mockResolvedValue(makeKindSession('custom'));
     await renderChat({ sessionId: 5 });
 
-    expect(await screen.findByTestId('chat-empty')).toHaveTextContent('Add messages in the editor.');
+    expect(await screen.findByTestId('chat-empty')).toHaveTextContent(
+      'Add messages in the editor.',
+    );
     expect(screen.queryByTestId('chat-composer')).toBeNull();
   });
 
@@ -973,7 +978,9 @@ describe('ChatScreen', () => {
     expect(mockedSessions.getSession).toHaveBeenCalledWith(expect.any(Function), 5);
     expect(screen.getByTestId('chat-topic-title')).toHaveTextContent('Traveling');
     expect(screen.getByTestId('chat-topic-title').props.numberOfLines).toBe(1);
-    expect(StyleSheet.flatten(screen.getByTestId('chat-topic-title').props.style).flexShrink).toBe(1);
+    expect(StyleSheet.flatten(screen.getByTestId('chat-topic-title').props.style).flexShrink).toBe(
+      1,
+    );
     expect(screen.queryByTestId(/conversation-kind-badge-/)).toBeNull();
     expect(screen.queryByTestId('chat-topic-text')).toBeNull();
     expect(screen.getByTestId('chat-topic').props.accessibilityState?.expanded).toBe(false);

@@ -124,11 +124,7 @@ export function CustomConversationScreen({ route, navigation }: CustomConversati
 
   const addTurn = useCallback(
     (role: LocalMessageRole) => {
-      if (
-        saving ||
-        turns.length >= CUSTOM_MAX_MESSAGES ||
-        turns.at(-1)?.role === role
-      ) {
+      if (saving || turns.length >= CUSTOM_MAX_MESSAGES || turns.at(-1)?.role === role) {
         return;
       }
       const key = nextKeyRef.current--;
@@ -331,10 +327,7 @@ export function CustomConversationScreen({ route, navigation }: CustomConversati
                   );
                   const deleteButton = (
                     <Pressable
-                      style={({ pressed }) => [
-                        styles.deleteButton,
-                        pressed && styles.pressed,
-                      ]}
+                      style={({ pressed }) => [styles.deleteButton, pressed && styles.pressed]}
                       onPress={() => deleteTurn(turn.key)}
                       disabled={saving}
                       accessibilityRole="button"
@@ -346,10 +339,7 @@ export function CustomConversationScreen({ route, navigation }: CustomConversati
                   return (
                     <View
                       key={turn.key}
-                      style={[
-                        styles.messageRow,
-                        assistant ? styles.assistantRow : styles.userRow,
-                      ]}
+                      style={[styles.messageRow, assistant ? styles.assistantRow : styles.userRow]}
                       testID={`custom-message-${turn.key}`}>
                       {assistant ? (
                         <>
@@ -423,7 +413,7 @@ export function CustomConversationScreen({ route, navigation }: CustomConversati
 function createStyles(c: ThemeColors) {
   return StyleSheet.create({
     flex: { flex: 1 },
-    content: { paddingTop: 12, gap: 18 },
+    content: { gap: 18 },
     centered: {
       flex: 1,
       alignItems: 'center',
@@ -441,8 +431,8 @@ function createStyles(c: ThemeColors) {
       borderColor: c.borderStrong,
       borderRadius: 12,
       backgroundColor: c.surface,
-      paddingHorizontal: 14,
-      paddingVertical: 12,
+      paddingHorizontal: 8,
+      paddingVertical: 6,
       fontSize: 15,
       color: c.textPrimary,
     },

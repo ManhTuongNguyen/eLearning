@@ -20,9 +20,7 @@ export function ConversationKindBadge({ kind }: { kind: SessionKind | undefined 
       accessibilityLabel={`${text} conversation`}
       style={[styles.badge, mock ? styles.mockBadge : styles.customBadge]}
       testID={`conversation-kind-badge-${kind}`}>
-      <Text
-        numberOfLines={1}
-        style={[styles.text, mock ? styles.mockText : styles.customText]}>
+      <Text numberOfLines={1} style={[styles.text, mock ? styles.mockText : styles.customText]}>
         {text}
       </Text>
     </View>

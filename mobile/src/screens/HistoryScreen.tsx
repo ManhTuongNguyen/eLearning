@@ -43,8 +43,8 @@ import { useApplicationMode } from '../mode/ModeContext';
 import type { MainStackParamList } from '../navigation/types';
 import type { ThemeColors } from '../theme/colors';
 import { useTheme } from '../theme/ThemeContext';
-import { HistorySessionRow } from './HistorySessionRow';
 import type { HistorySessionModel } from './HistorySessionRow';
+import { HistorySessionRow } from './HistorySessionRow';
 
 type Props = {
   navigation: NativeStackNavigationProp<MainStackParamList, 'History'>;

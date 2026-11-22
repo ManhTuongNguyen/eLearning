@@ -12,10 +12,10 @@ import { getLocalDatabase } from '../src/db/database';
 import type { SqlDriver } from '../src/db/driver';
 import { migrateDatabase } from '../src/db/migrations';
 import type { MockConversationScreenProps } from '../src/navigation/types';
+import { MockConversationScreen } from '../src/screens/MockConversationScreen';
 import { createProviderClient } from '../src/serverless/providerRegistry';
 import { loadServerlessConfig } from '../src/serverless/settings';
 import type { CompletionRequest, CompletionResult, LLMClientConfig } from '../src/serverless/types';
-import { MockConversationScreen } from '../src/screens/MockConversationScreen';
 import { ThemeProvider } from '../src/theme/ThemeContext';
 import { openSqlJsDriver } from '../testing/sqlJsDriver';
 
@@ -277,9 +277,7 @@ describe('MockConversationScreen', () => {
       outlinePending.resolve(completion(JSON.stringify(OUTLINE)));
     });
     await waitFor(() =>
-      expect(screen.getByTestId('mock-progress')).toHaveTextContent(
-        'Writing the conversation…',
-      ),
+      expect(screen.getByTestId('mock-progress')).toHaveTextContent('Writing the conversation…'),
     );
     expect(complete).toHaveBeenCalledTimes(2);
 

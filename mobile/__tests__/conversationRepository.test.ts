@@ -149,7 +149,11 @@ describe('LocalConversationRepository (TASK-082)', () => {
       [
         { role: 'assistant', content: 'Tell me about your recent work.' },
         { role: 'user', content: 'I recently built an accessible learning app.' },
-        { role: 'assistant', content: 'Which technical challenge was the hardest?', status: 'pending' },
+        {
+          role: 'assistant',
+          content: 'Which technical challenge was the hardest?',
+          status: 'pending',
+        },
       ],
     );
 
@@ -173,13 +177,10 @@ describe('LocalConversationRepository (TASK-082)', () => {
 
   test('createConversationWithMessages rolls back the session when a turn fails', async () => {
     await expect(
-      repo.createConversationWithMessages(
-        { title: 'Must not survive', kind: 'custom' },
-        [
-          { role: 'user', content: 'This insert is valid.' },
-          { role: 'system' as never, content: 'This role violates the schema.' },
-        ],
-      ),
+      repo.createConversationWithMessages({ title: 'Must not survive', kind: 'custom' }, [
+        { role: 'user', content: 'This insert is valid.' },
+        { role: 'system' as never, content: 'This role violates the schema.' },
+      ]),
     ).rejects.toThrow();
 
     expect(await repo.listSessions()).toEqual([]);
@@ -229,10 +230,9 @@ describe('LocalConversationRepository (TASK-082)', () => {
   });
 
   test('replaceMessages returns null for a missing session without changing other rows', async () => {
-    const existing = await repo.createConversationWithMessages(
-      { title: 'Keep me' },
-      [{ role: 'user', content: 'Still here.' }],
-    );
+    const existing = await repo.createConversationWithMessages({ title: 'Keep me' }, [
+      { role: 'user', content: 'Still here.' },
+    ]);
 
     await expect(
       repo.replaceMessages(987654, [{ role: 'assistant', content: 'Nowhere to write.' }]),

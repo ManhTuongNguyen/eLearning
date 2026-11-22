@@ -39,7 +39,6 @@ function createStyles(c: ThemeColors) {
       fontSize: 14,
       lineHeight: 20,
       color: c.textMuted,
-      marginTop: 4,
     },
     scroll: {
       paddingTop: 16,
