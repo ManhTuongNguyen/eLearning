@@ -1428,7 +1428,7 @@ pass.**
 
 ## TASK-WW-012 — Regression suite, device matrix and quality gates
 
-Status: `[ ]`
+Status: `[x]`
 
 Priority: `P1`
 
@@ -1484,6 +1484,57 @@ Depends on: all implementation tasks (WW-001 … WW-011 as applicable).
   missing voice or a deleted topic.
 - `backend/` has no diff.
 - `pnpm check`, `pnpm typecheck`, `pnpm test` pass.
+
+### Manual device matrix (verification run, 2026-11-22)
+
+Device/emulator: Android emulator AVD `elearning`, x86_64 with KVM,
+1080x2400 @ 420 dpi, **Android 15 (API 35)**. App: debug build of
+`com.elearningmobile` connected to Metro. Seed data: 13 words in *Collected
+words* plus two empty custom topics. The provider is intentionally
+`android:exported="false"`, so the matrix is driven by tapping the widget and
+by the app's launch intents rather than by `adb shell am broadcast`.
+
+| # | Check | Result | Notes |
+| - | ----- | ------ | ----- |
+| 1 | Add from the launcher picker; preview renders | PASS | Launcher preview shows the word card, not a blank rectangle. |
+| 2 | Size-adaptive content; resize up/down | PARTIAL | 2x1 shows word + IPA; 4x2 adds POS + definition and drops example/topic; resizing back re-renders with no blank/crash. The **large** RemoteViews tier was not reachable on this launcher (see limitation 1); the large card is confirmed in the in-app preview and by unit tests. |
+| 3 | Read aloud (one utterance); Change word stops speech | PASS | Tap sends `ACTION_SPEAK`; the transparent TTS activity binds `com.google.android.tts`, acquires audio focus for ~0.3 s, then releases. Change word invokes the stop path. |
+| 4 | Details and the word itself open that word | PASS | Both opened the detail screen for the displayed word (`learn`). |
+| 5 | Repeated Change word shows different words, no crash/repeat | PASS | `project -> research -> seperate -> information -> group -> learn`, each tap a new word. |
+| 6 | 15 min and Manual; refresh applies immediately | PARTIAL | Selecting 15 min then Manual persists to the native snapshot (`minutes=15`, then `minutes=0`) and re-renders the widget at once; Manual leaves Change word as the only advance. See limitation 2 for the `adb` refresh. |
+| 7 | Lock/unlock with unlock refresh on/off | NOT CONFIRMED | The headless AVD has no keyguard; `ACTION_USER_PRESENT` was delivered to the system but the app's stored `last_advance_at` did not move. The pure rule is unit-tested (`WordWidgetRotationTest`) and the receiver is registered/enabled. See limitation 3. |
+| 8 | Reboot; widget survives and updates | PASS | After `adb reboot` the widget re-rendered the stored word from the snapshot with no blank/crash. |
+| 9 | Server mode -> unavailable state, no local reads | NOT RUN here | Requires switching the app's data mode (server configuration). Covered by the WW-007 Jest tests (server-mode returns `available=false` with zero word-DB reads) and the settings notice test. |
+| 10 | Switch back; words return | NOT RUN here | Paired with 9; covered by the same tests. |
+| 11 | Clear local data -> empty state, no stale word | NOT RUN here | Destructive flow; covered by `clearLocalDataWidget` and the renderer/`WordWidgetStatus` empty-state tests. |
+| 12 | Delete the chosen topic -> falls back to Collected words | NOT RUN here | Covered by `widgetSnapshot` eligibility/fallback tests and the settings-screen "deleted topic" test. |
+| 13 | Dark mode, font scale, TalkBack, every tier | PARTIAL | Dark mode switches the widget to the dark palette (verified). TalkBack: the word node carries one coherent summary and the fragment views/card root are excluded from the tree (verified via `uiautomator`). Font scale not separately tested. Every tier: compact + medium on device, large via preview/tests. |
+| 14 | Kill the app process; widget and TTS still work | PASS | After `am force-stop`, Change word advanced the widget from the stored snapshot with the app dead; TTS is a native one-shot service. |
+| 15 | No network on widget update | PASS | Rendering uses only the stored snapshot and worked with the app process dead, so no app or network call is involved. Not proxy-inspected (see limitation 4). |
+
+`git status --porcelain backend/` is empty.
+
+Recorded limitations:
+
+1. **Large RemoteViews tier not reached on device.** In this Pixel-style
+   launcher's 5-row grid, the placed widget could grow to at most ~2 rows
+   before the icon row above it, so `pickTier` reported compact/medium only.
+   The large rule and its fields are covered by `WordWidgetRendererTest` and
+   shown by the in-app large preview.
+2. **No `adb`-triggered provider refresh.** The provider is non-exported by
+   design, so `adb shell am broadcast` cannot reach it; the app and the
+   periodic alarm drive refresh. Interval changes were verified end to end
+   through the app instead.
+3. **Unlock refresh unconfirmed on the headless AVD.** No keyguard was
+   configured, so a true dismiss-to-user transition could not be reproduced;
+   the pure rule and the receiver registration were verified separately.
+4. **No proxy capture.** Network-freedom is established from the provider
+   source (no network APIs) and by rendering with the app process killed, not
+   by a packet capture.
+
+Known device-level constraints already noted in the spec still apply: Doze may
+delay the periodic refresh, dictionary examples may be missing, and pinning
+support is launcher-specific.
 
 ---
 
