@@ -890,7 +890,7 @@ Depends on: none.
 
 ## TASK-WW-002 — Snapshot builder, primary-sense selection and shuffled deck
 
-Status: `[ ]`
+Status: `[x]`
 
 Priority: `P1`
 
