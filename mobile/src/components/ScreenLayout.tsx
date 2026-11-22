@@ -106,6 +106,7 @@ export function ScreenContent({ children, style, testID }: ScreenSectionProps) {
 
 interface ScreenScrollViewProps extends ScrollViewProps {
   children: React.ReactNode;
+  ref?: React.Ref<ScrollView>;
 }
 
 /**
@@ -115,11 +116,13 @@ interface ScreenScrollViewProps extends ScrollViewProps {
 export function ScreenScrollView({
   children,
   contentContainerStyle,
+  ref,
   ...rest
 }: ScreenScrollViewProps) {
   return (
     <ScrollView
       {...rest}
+      ref={ref}
       contentContainerStyle={[screenLayoutStyles.scrollContent, contentContainerStyle]}>
       {children}
     </ScrollView>

@@ -102,6 +102,12 @@ export type MainStackParamList = {
    */
   WordPractice: { topicId?: number } | undefined;
   /**
+   * Home-screen word widget settings (WORD_WIDGET_V1 TASK-WW-008).
+   * `focus: 'scope'` marks the scope section as the target of the widget's
+   * one-tap settings entry; the screen scrolls to it.
+   */
+  WordWidgetSettings: { focus?: 'scope' } | undefined;
+  /**
    * Guide hub: explains every feature, the AI requests each action makes and
    * how prompts use the learner profile. Pushed from the Home row.
    */
@@ -204,6 +210,11 @@ export type WordTopicScreenProps = NativeStackScreenProps<MainStackParamList, 'W
 export type WordDetailScreenProps = NativeStackScreenProps<MainStackParamList, 'WordDetail'>;
 
 export type WordPracticeScreenProps = NativeStackScreenProps<MainStackParamList, 'WordPractice'>;
+
+export type WordWidgetSettingsScreenProps = NativeStackScreenProps<
+  MainStackParamList,
+  'WordWidgetSettings'
+>;
 
 export type GuideScreenProps = NativeStackScreenProps<MainStackParamList, 'Guide'>;
 

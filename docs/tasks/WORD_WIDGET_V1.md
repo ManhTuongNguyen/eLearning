@@ -1223,7 +1223,7 @@ Depends on: TASK-WW-002, TASK-WW-003, TASK-WW-006.
 
 ## TASK-WW-008 — Widget settings screen and Settings row
 
-Status: `[ ]`
+Status: `[x]`
 
 Priority: `P1`
 

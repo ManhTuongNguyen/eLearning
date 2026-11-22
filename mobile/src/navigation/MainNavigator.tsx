@@ -36,6 +36,7 @@ import { WordDetailScreen } from '../screens/WordDetailScreen';
 import { WordPracticeScreen } from '../screens/WordPracticeScreen';
 import { WordTopicScreen } from '../screens/WordTopicScreen';
 import { WordTopicsScreen } from '../screens/WordTopicsScreen';
+import { WordWidgetSettingsScreen } from '../screens/WordWidgetSettingsScreen';
 import { WritingComposeScreen } from '../screens/WritingComposeScreen';
 import { WritingEntryScreen } from '../screens/WritingEntryScreen';
 import { WritingJournalScreen } from '../screens/WritingJournalScreen';
@@ -73,6 +74,7 @@ export function MainNavigator() {
       <Stack.Screen name="WordTopic" component={WordTopicScreen} />
       <Stack.Screen name="WordDetail" component={WordDetailScreen} />
       <Stack.Screen name="WordPractice" component={WordPracticeScreen} />
+      <Stack.Screen name="WordWidgetSettings" component={WordWidgetSettingsScreen} />
       <Stack.Screen name="Guide" component={GuideScreen} />
       <Stack.Screen name="GuideDetail" component={GuideDetailScreen} />
       <Stack.Screen name="WritingJournal" component={WritingJournalScreen} />

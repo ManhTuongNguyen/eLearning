@@ -920,6 +920,20 @@ export function SettingsScreen({ navigation, route }: SettingsScreenProps) {
         {appMode === 'serverless' ? (
           <View style={styles.rowGroup} testID="settings-dictionary-attribution">
             <Text style={styles.sectionLabel}>Word bank</Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Home screen widget settings"
+              onPress={() => navigation.navigate('WordWidgetSettings')}
+              style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+              testID="settings-open-word-widget">
+              <View style={styles.rowTexts}>
+                <Text style={styles.rowTitle}>Home screen widget</Text>
+                <Text style={styles.rowDescription}>
+                  Choose the words, detail and rotation of the widget on your home screen.
+                </Text>
+              </View>
+              <Text style={styles.chevron}>›</Text>
+            </Pressable>
             <Text style={styles.toggleDescription} testID="settings-dictionary-attribution-text">
               {DICTIONARY_ATTRIBUTION}
             </Text>

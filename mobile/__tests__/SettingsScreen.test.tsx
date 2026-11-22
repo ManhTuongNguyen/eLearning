@@ -529,6 +529,24 @@ describe('sentence practice mode setting (TASK-SENT-013)', () => {
   });
 });
 
+describe('home screen widget row (TASK-WW-008)', () => {
+  it('opens the widget settings screen from the serverless word bank section', async () => {
+    const props = await renderSettings('serverless');
+
+    const row = await screen.findByTestId('settings-open-word-widget');
+    expect(row).toHaveTextContent(/Home screen widget/);
+    await fireEvent.press(row);
+
+    expect(props.navigation.navigate).toHaveBeenCalledWith('WordWidgetSettings');
+  });
+
+  it('is hidden in server mode', async () => {
+    await renderSettings('server');
+
+    expect(screen.queryByTestId('settings-open-word-widget')).toBeNull();
+  });
+});
+
 describe('speaking practice scroll speed', () => {
   it('shows the default 15 px/s when nothing was saved', async () => {
     await renderSettings('serverless');
