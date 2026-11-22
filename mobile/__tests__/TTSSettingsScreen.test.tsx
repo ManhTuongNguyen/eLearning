@@ -25,6 +25,15 @@ import {
   SPEECH_RATE_MAX,
   SPEECH_RATE_MIN,
 } from '../src/tts/types';
+import { syncNativeSpeechPreferences } from '../src/widget/nativeWidget';
+
+jest.mock('../src/widget/nativeWidget', () => ({
+  syncNativeSpeechPreferences: jest.fn(async () => undefined),
+}));
+
+const nativeSpeechSync = syncNativeSpeechPreferences as jest.MockedFunction<
+  typeof syncNativeSpeechPreferences
+>;
 
 const asyncStorage = AsyncStorage as jest.Mocked<typeof AsyncStorage> & {
   __resetAsyncStorageStore: () => void;
@@ -60,6 +69,7 @@ describe('TTSSettingsScreen', () => {
   beforeEach(() => {
     asyncStorage.__resetAsyncStorageStore();
     applySpeechPreferences(DEFAULT_SPEECH_PREFERENCES);
+    nativeSpeechSync.mockClear();
   });
 
   it('renders the system engine card as the single engine', async () => {
@@ -100,6 +110,23 @@ describe('TTSSettingsScreen', () => {
     await waitFor(async () => expect((await loadSpeechPreferences()).rate).toBe(1.3), {
       timeout: DEFAULT_DEBOUNCE_DELAY_MS * 3,
     });
+  });
+
+  it('mirrors saved speech preferences to the native widget (TASK-WW-006)', async () => {
+    await renderTts();
+    await waitForReady();
+
+    await act(async () => {
+      screen.getByTestId('tts-rate-slider').props.onValueChange(1.3);
+    });
+
+    await waitFor(
+      () =>
+        expect(nativeSpeechSync).toHaveBeenCalledWith(
+          expect.objectContaining({ rate: 1.3, systemVoiceId: null }),
+        ),
+      { timeout: DEFAULT_DEBOUNCE_DELAY_MS * 3 },
+    );
   });
 
   it('keeps the pitch slider inside its bounds and persists changes', async () => {

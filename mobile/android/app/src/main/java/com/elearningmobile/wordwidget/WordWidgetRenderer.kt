@@ -313,13 +313,17 @@ object WordWidgetRenderer {
     wordText: String,
     requestOffset: Int,
   ): PendingIntent {
+    // User-initiated PendingIntents may start an activity from the widget even
+    // when a background service start is blocked; the transparent activity
+    // starts the TTS service and finishes immediately.
     val intent =
-      Intent(context, WordWidgetProvider::class.java).apply {
+      Intent(context, WordWidgetTtsActivity::class.java).apply {
         action = WordWidgetIntents.ACTION_SPEAK
         putExtra(WordWidgetIntents.EXTRA_APPWIDGET_ID, appWidgetId)
         putExtra(WordWidgetIntents.EXTRA_WORD_TEXT, wordText)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
       }
-    return PendingIntent.getBroadcast(
+    return PendingIntent.getActivity(
       context,
       appWidgetId * 100 + requestOffset,
       intent,

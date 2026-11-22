@@ -82,5 +82,19 @@
             <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
         </intent-filter>
       </receiver>
+      <!-- One-shot widget speech (TASK-WW-006). No notification and no
+           foreground service; the service lives only for one utterance. -->
+      <service
+        android:name=".wordwidget.WordWidgetTtsService"
+        android:exported="false" />
+      <!-- Transparent fallback used when a background service start is
+           blocked; starts the service and finishes immediately. -->
+      <activity
+        android:name=".wordwidget.WordWidgetTtsActivity"
+        android:theme="@android:style/Theme.Translucent.NoTitleBar"
+        android:excludeFromRecents="true"
+        android:noHistory="true"
+        android:taskAffinity=""
+        android:exported="false" />
     </application>
 </manifest>

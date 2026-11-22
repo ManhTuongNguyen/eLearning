@@ -59,7 +59,7 @@ class WordWidgetModule(reactContext: ReactApplicationContext) :
       }
       store.writeSnapshot(snapshotJson, nowIso())
       store.writeSpeech(snapshot.speech)
-      WordWidgetScheduler.refreshAll(reactApplicationContext)
+      WordWidgetScheduler.refreshNow(reactApplicationContext)
       if (snapshot.available) {
         WordWidgetScheduler.schedule(reactApplicationContext, snapshot.refresh.minutes)
       } else {
@@ -77,7 +77,7 @@ class WordWidgetModule(reactContext: ReactApplicationContext) :
     try {
       store.clearSnapshot()
       WordWidgetScheduler.cancel(reactApplicationContext)
-      WordWidgetScheduler.refreshAll(reactApplicationContext)
+      WordWidgetScheduler.refreshNow(reactApplicationContext)
     } catch (_: Throwable) {
       // A storage failure must not reject into React.
     }

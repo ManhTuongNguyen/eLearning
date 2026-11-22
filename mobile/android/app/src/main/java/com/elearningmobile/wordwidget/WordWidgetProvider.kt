@@ -17,12 +17,6 @@ import android.os.Bundle
  */
 class WordWidgetProvider : AppWidgetProvider() {
 
-  companion object {
-    /** Service class addressed as a string until TASK-WW-006 creates it. */
-    private const val TTS_SERVICE_CLASS =
-      "com.elearningmobile.wordwidget.WordWidgetTtsService"
-  }
-
   override fun onUpdate(
     context: Context,
     appWidgetManager: AppWidgetManager,
@@ -191,30 +185,49 @@ class WordWidgetProvider : AppWidgetProvider() {
     ids.forEach { id -> renderWidget(context, manager, store, id) }
   }
 
-  // --- TTS bridge (service arrives in TASK-WW-006) --------------------------
+  // --- TTS bridge -----------------------------------------------------------
 
+  /**
+   * Start the one-shot TTS service. Android 8+ can reject a background service
+   * start from a receiver; in that case the transparent activity starts the
+   * same service while briefly foregrounded.
+   */
   private fun speak(context: Context, text: String) {
+    val serviceIntent =
+      Intent(context, WordWidgetTtsService::class.java)
+        .setAction(WordWidgetIntents.ACTION_SPEAK)
+        .putExtra(WordWidgetIntents.EXTRA_WORD_TEXT, text)
     try {
-      val intent =
-        Intent()
-          .setClassName(context.packageName, TTS_SERVICE_CLASS)
-          .setAction(WordWidgetIntents.ACTION_SPEAK)
-          .putExtra(WordWidgetIntents.EXTRA_WORD_TEXT, text)
-      context.startService(intent)
+      context.startService(serviceIntent)
     } catch (_: Throwable) {
-      // A blocked background start is silent; the widget stays usable.
+      try {
+        context.startActivity(
+          Intent(context, WordWidgetTtsActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            action = WordWidgetIntents.ACTION_SPEAK
+            putExtra(WordWidgetIntents.EXTRA_WORD_TEXT, text)
+          },
+        )
+      } catch (_: Throwable) {
+        // A blocked background start is silent; the widget stays usable.
+      }
     }
   }
 
   private fun stopTts(context: Context) {
     try {
       val intent =
-        Intent()
-          .setClassName(context.packageName, TTS_SERVICE_CLASS)
+        Intent(context, WordWidgetTtsService::class.java)
           .setAction(WordWidgetIntents.ACTION_STOP_TTS)
       context.startService(intent)
     } catch (_: Throwable) {
-      // Nothing to stop or the OS blocked the start; no crash.
+      // A background start can be blocked; stopping the service directly still
+      // tears the engine down in onDestroy.
+      try {
+        context.stopService(Intent(context, WordWidgetTtsService::class.java))
+      } catch (_: Throwable) {
+        // Nothing to stop; no crash.
+      }
     }
   }
 

@@ -1125,7 +1125,7 @@ Depends on: TASK-WW-004.
 
 ## TASK-WW-006 — Widget TTS service and speech-preference sync
 
-Status: `[ ]`
+Status: `[x]`
 
 Priority: `P1`
 

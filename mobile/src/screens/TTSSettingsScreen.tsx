@@ -41,6 +41,7 @@ import {
   SPEECH_RATE_STEP,
   type SpeechPreferences,
 } from '../tts/types';
+import { syncNativeSpeechPreferences } from '../widget/nativeWidget';
 
 /** Sentence spoken by the preview control. */
 export const PREVIEW_SENTENCE = 'Hello! This is how your assistant will sound.';
@@ -256,6 +257,8 @@ export function TTSSettingsScreen({ navigation }: TTSSettingsScreenProps) {
   const persistPreferences = useCallback((updated: SpeechPreferences) => {
     saveSpeechPreferences(updated);
     applySpeechPreferences(updated);
+    // Keep the home-screen widget's native TTS in step with the app.
+    syncNativeSpeechPreferences(updated);
   }, []);
 
   const debouncedPersistPreferences = useDebouncedCallback(persistPreferences);
@@ -325,6 +328,7 @@ export function TTSSettingsScreen({ navigation }: TTSSettingsScreenProps) {
     clearSpeechPreferences().then(() => {
       setPreferences(DEFAULT_SPEECH_PREFERENCES);
       applySpeechPreferences(DEFAULT_SPEECH_PREFERENCES);
+      syncNativeSpeechPreferences(DEFAULT_SPEECH_PREFERENCES);
       setResetToastVisible(true);
     });
   }, [debouncedPersistPreferences]);

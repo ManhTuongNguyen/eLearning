@@ -105,6 +105,17 @@ describe('native widget snapshot sync', () => {
     expect(mock.syncSnapshot.mock.calls[0][0]).toBe(JSON.stringify(value));
   });
 
+  it('mirrors the snapshot speech preferences for the native TTS service', async () => {
+    const mock = nativeMock();
+    installNative(mock);
+    const value = snapshot();
+
+    await syncNativeWidgetSnapshot(value);
+
+    expect(mock.syncSpeechPreferences).toHaveBeenCalledTimes(1);
+    expect(mock.syncSpeechPreferences).toHaveBeenCalledWith(JSON.stringify(value.speech));
+  });
+
   it('treats a failed result without a reason as invalid', async () => {
     installNative(nativeMock({ syncSnapshot: jest.fn(async () => ({ ok: false, bytes: 999 })) }));
     const result = await syncNativeWidgetSnapshot(snapshot());

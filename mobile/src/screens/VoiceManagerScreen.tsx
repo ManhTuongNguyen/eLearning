@@ -36,6 +36,7 @@ import {
 import { loadSpeechPreferences, saveSpeechPreferences } from '../tts/speechSettings';
 import type { SpeechEngineInfo, SpeechPreferences, SpeechVoiceInfo } from '../tts/types';
 import { isEnglishVoice } from '../tts/types';
+import { syncNativeSpeechPreferences } from '../widget/nativeWidget';
 
 /** Sentence spoken by the per-voice audition buttons. */
 export const VOICE_SAMPLE_SENTENCE = 'Hello! This is how this voice sounds.';
@@ -239,6 +240,7 @@ export function VoiceManagerScreen({ navigation }: VoiceManagerScreenProps) {
     setPreferences(updated);
     saveSpeechPreferences(updated);
     applySpeechPreferences(updated);
+    syncNativeSpeechPreferences(updated);
   }, []);
 
   // System voices state.

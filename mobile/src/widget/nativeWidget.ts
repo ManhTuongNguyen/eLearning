@@ -91,9 +91,24 @@ function normalizeSyncResult(result: unknown, fallbackBytes: number): WordWidget
   return { ok: false, bytes, reason };
 }
 
+/** Push one serialized speech record to native; a no-op without the module. */
+async function pushSpeechJson(speechJson: string): Promise<void> {
+  const native = resolveNativeWidget();
+  if (!native || typeof native.syncSpeechPreferences !== 'function') {
+    return;
+  }
+  try {
+    await native.syncSpeechPreferences(speechJson);
+  } catch {
+    // Keep the previous native preferences on failure.
+  }
+}
+
 /**
  * Push the snapshot to native storage. Serialization failures and native
- * rejections resolve to a failed result rather than rejecting.
+ * rejections resolve to a failed result rather than rejecting. The snapshot's
+ * speech section is mirrored separately so the native TTS service can speak
+ * without React running.
  */
 export async function syncNativeWidgetSnapshot(
   snapshot: WidgetSnapshot,
@@ -110,7 +125,9 @@ export async function syncNativeWidgetSnapshot(
     return { ok: false, bytes, reason: 'native-unavailable' };
   }
   try {
-    return normalizeSyncResult(await native.syncSnapshot(json), bytes);
+    const result = normalizeSyncResult(await native.syncSnapshot(json), bytes);
+    await pushSpeechJson(JSON.stringify(snapshot.speech));
+    return result;
   } catch {
     return { ok: false, bytes, reason: 'invalid' };
   }
@@ -144,21 +161,13 @@ export async function refreshNativeWidget(): Promise<void> {
 
 /** Mirror the app's TTS preferences for the native speech service. */
 export async function syncNativeSpeechPreferences(speech: SpeechPreferences): Promise<void> {
-  const native = resolveNativeWidget();
-  if (!native || typeof native.syncSpeechPreferences !== 'function') {
-    return;
-  }
-  try {
-    await native.syncSpeechPreferences(
-      JSON.stringify({
-        rate: speech.rate,
-        pitch: speech.pitch,
-        voiceId: speech.systemVoiceId,
-      }),
-    );
-  } catch {
-    // Keep the previous native preferences on failure.
-  }
+  await pushSpeechJson(
+    JSON.stringify({
+      rate: speech.rate,
+      pitch: speech.pitch,
+      voiceId: speech.systemVoiceId,
+    }),
+  );
 }
 
 /** Request the Android 8+ pin dialog; false when unsupported or absent. */
