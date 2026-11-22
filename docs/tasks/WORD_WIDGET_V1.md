@@ -852,7 +852,7 @@ dependency-safe task.
 
 ## TASK-WW-001 — Widget domain types and settings persistence
 
-Status: `[ ]`
+Status: `[x]`
 
 Priority: `P1`
 
