@@ -143,4 +143,10 @@ dependencies {
     } else {
         implementation jscFlavor
     }
+
+    // JVM unit tests for the pure widget store/parser helpers (TASK-WW-003).
+    // The real org.json implementation replaces the Android stub in unit tests
+    // so JSON parsing behaves exactly as it does on device.
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

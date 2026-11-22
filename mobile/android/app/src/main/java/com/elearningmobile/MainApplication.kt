@@ -9,6 +9,7 @@ import com.facebook.react.ReactNativeHost
 import com.facebook.react.ReactPackage
 import com.facebook.react.defaults.DefaultReactHost.getDefaultReactHost
 import com.facebook.react.defaults.DefaultReactNativeHost
+import com.elearningmobile.wordwidget.WordWidgetPackage
 
 class MainApplication : Application(), ReactApplication {
 
@@ -20,6 +21,7 @@ class MainApplication : Application(), ReactApplication {
               // add(MyReactNativePackage())
               add(SpeechPackage())
               add(WordCapturePackage())
+              add(WordWidgetPackage())
             }
 
         override fun getJSMainModuleName(): String = "index"

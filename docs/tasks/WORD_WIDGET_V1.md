@@ -948,7 +948,7 @@ Depends on: TASK-WW-001.
 
 ## TASK-WW-003 — Native snapshot bridge and SharedPreferences store
 
-Status: `[ ]`
+Status: `[x]`
 
 Priority: `P1`
 
