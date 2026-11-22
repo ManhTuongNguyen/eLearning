@@ -1077,7 +1077,7 @@ states and accessibility are part of the design work.**
 
 ## TASK-WW-005 — Periodic refresh, unlock refresh and boot rescheduling
 
-Status: `[ ]`
+Status: `[x]`
 
 Priority: `P1`
 

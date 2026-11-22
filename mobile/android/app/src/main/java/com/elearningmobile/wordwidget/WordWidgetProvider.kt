@@ -30,7 +30,7 @@ class WordWidgetProvider : AppWidgetProvider() {
   ) {
     val store = WordWidgetStore.open(context)
     appWidgetIds.forEach { id -> renderWidget(context, appWidgetManager, store, id) }
-    scheduleFromSnapshot(context, store)
+    WordWidgetScheduler.rescheduleFromSnapshot(context)
   }
 
   override fun onReceive(context: Context, intent: Intent) {
@@ -46,6 +46,7 @@ class WordWidgetProvider : AppWidgetProvider() {
           advanceWidget(context, appWidgetId)
         }
       }
+      WordWidgetScheduler.ACTION_TICK -> advanceAll(context)
       WordWidgetScheduler.ACTION_REFRESH -> {
         stopTts(context)
         renderAll(context)
@@ -74,8 +75,7 @@ class WordWidgetProvider : AppWidgetProvider() {
   }
 
   override fun onEnabled(context: Context) {
-    val store = WordWidgetStore.open(context)
-    scheduleFromSnapshot(context, store)
+    WordWidgetScheduler.rescheduleFromSnapshot(context)
   }
 
   override fun onDisabled(context: Context) {
@@ -163,14 +163,32 @@ class WordWidgetProvider : AppWidgetProvider() {
     renderWidget(context, manager, store, appWidgetId)
   }
 
-  private fun scheduleFromSnapshot(context: Context, store: WordWidgetStore) {
-    val snapshot = store.snapshot()
-    if (snapshot != null && !snapshot.available) {
-      WordWidgetScheduler.cancel(context)
+  /** Periodic/unlock rotation: advance every placed widget by one deck entry. */
+  private fun advanceAll(context: Context) {
+    val manager = AppWidgetManager.getInstance(context) ?: return
+    val ids = manager.getAppWidgetIds(ComponentName(context, WordWidgetProvider::class.java))
+    if (ids.isEmpty()) {
       return
     }
-    val minutes = snapshot?.refresh?.minutes ?: WordWidgetConstants.DEFAULT_REFRESH_MINUTES
-    WordWidgetScheduler.schedule(context, minutes)
+    val store = WordWidgetStore.open(context)
+    val snapshot = store.snapshot()
+    val words = if (snapshot?.available == true) snapshot.words else emptyList()
+    if (words.isEmpty()) {
+      renderAll(context)
+      return
+    }
+    ids.forEach { id ->
+      val current =
+        WordWidgetSelection.resolveIndex(words, store.cursor(id), store.lastWordId(id))
+      val next = WordWidgetSelection.nextIndex(words, current)
+      if (next >= 0) {
+        store.setCursor(id, next)
+        store.setLastWordId(id, words[next].id)
+      }
+    }
+    store.setLastAdvanceAt(System.currentTimeMillis())
+    stopTts(context)
+    ids.forEach { id -> renderWidget(context, manager, store, id) }
   }
 
   // --- TTS bridge (service arrives in TASK-WW-006) --------------------------

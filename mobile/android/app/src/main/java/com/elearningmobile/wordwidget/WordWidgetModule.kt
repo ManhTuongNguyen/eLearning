@@ -88,7 +88,7 @@ class WordWidgetModule(reactContext: ReactApplicationContext) :
   @ReactMethod
   fun refresh(promise: Promise) {
     try {
-      WordWidgetScheduler.refreshAll(reactApplicationContext)
+      WordWidgetScheduler.refreshNow(reactApplicationContext)
     } catch (_: Throwable) {
       // Best effort.
     }

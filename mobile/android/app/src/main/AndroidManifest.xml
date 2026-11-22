@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Re-schedule the widget's inexact rotation alarm after a reboot. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <queries>
         <intent>
@@ -67,6 +69,18 @@
         <meta-data
             android:name="android.appwidget.provider"
             android:resource="@xml/word_widget_info" />
+      </receiver>
+      <!-- Unlock refresh and boot/app-update rescheduling (TASK-WW-005). Kept
+           non-exported; the platform can still deliver the protected system
+           broadcasts it listens for. -->
+      <receiver
+        android:name=".wordwidget.WordWidgetSystemReceiver"
+        android:exported="false">
+        <intent-filter>
+            <action android:name="android.intent.action.USER_PRESENT" />
+            <action android:name="android.intent.action.BOOT_COMPLETED" />
+            <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+        </intent-filter>
       </receiver>
     </application>
 </manifest>
