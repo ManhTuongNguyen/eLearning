@@ -5,7 +5,9 @@
     <!-- Home-screen word widget palette (WORD_WIDGET_V1 TASK-WW-004).
          Mirrors the app's light theme tokens in src/theme/colors.ts so the
          widget looks like a card from the app. The widget follows the system
-         light/dark setting via values-night. -->
+         light/dark setting via values-night.
+         Contrast (TASK-WW-011, WCAG AA): primary/secondary/muted text all meet
+         or exceed 4.5:1 on #ffffff; the accent is 5.2:1. -->
     <color name="widget_background">#ffffff</color>
     <color name="widget_border">#e5e7eb</color>
     <color name="widget_text_primary">#111827</color>

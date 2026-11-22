@@ -3,6 +3,10 @@
   Widget metadata (TASK-WW-004). updatePeriodMillis=0 because rotation is
   driven by the inexact AlarmManager schedule, not the platform poll.
   Resizable on both axes so the compact 2x1 tier is reachable.
+
+  Picker preview (TASK-WW-011): previewLayout renders the sample card on API 31+
+  and previewImage is the fallback for older launchers, so the picker is never a
+  blank rectangle.
 -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_description"

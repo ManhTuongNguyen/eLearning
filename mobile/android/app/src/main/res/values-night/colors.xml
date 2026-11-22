@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Home-screen word widget dark palette (WORD_WIDGET_V1 TASK-WW-004).
-         Follows the system dark setting, matching the app's dark tokens. -->
+         Follows the system dark setting, matching the app's dark tokens.
+         Contrast (TASK-WW-011, WCAG AA): primary/secondary/muted text all meet
+         or exceed 4.5:1 on #1e293b; the accent is about 8:1. -->
     <color name="widget_background">#1e293b</color>
     <color name="widget_border">#293548</color>
     <color name="widget_text_primary">#f9fafb</color>

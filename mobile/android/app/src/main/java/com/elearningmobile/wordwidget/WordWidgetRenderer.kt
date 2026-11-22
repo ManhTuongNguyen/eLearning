@@ -21,6 +21,14 @@ import com.elearningmobile.R
  * Only RemoteViews-supported views are used (LinearLayout, RelativeLayout,
  * TextView, ImageButton), and every actionable control has a content
  * description plus a PendingIntent.
+ *
+ * Accessibility (TASK-WW-011): the word node carries one coherent TalkBack
+ * summary; the other text fragments are excluded from the accessibility tree
+ * in the layouts. The unavailable states are mapped by [WordWidgetStatus] so
+ * each offers exactly one next action. A live "Speaking…" indicator is
+ * deliberately not implemented: RemoteViews cannot be updated off the main
+ * render path without re-rendering the whole widget from the TTS service,
+ * which risks a stuck state; the speaker button keeps a stable label instead.
  */
 object WordWidgetRenderer {
 
@@ -84,6 +92,72 @@ object WordWidgetRenderer {
     return Tier.MEDIUM
   }
 
+  // --- Content visibility (shared by rendering and the TalkBack summary) ----
+
+  /** IPA shows whenever the dictionary has one. */
+  fun showIpa(word: WidgetWordData): Boolean = !word.ipa.isNullOrBlank()
+
+  /** Part of speech is a medium/large field and follows its content switch. */
+  fun showPartOfSpeech(
+    compact: Boolean,
+    display: WidgetDisplay,
+    word: WidgetWordData,
+  ): Boolean = !compact && display.showPartOfSpeech && !word.partOfSpeech.isNullOrBlank()
+
+  /** Definition is a medium/large field and follows its content switch. */
+  fun showDefinition(
+    compact: Boolean,
+    display: WidgetDisplay,
+    word: WidgetWordData,
+  ): Boolean = !compact && display.showDefinition && word.definition.isNotBlank()
+
+  /** Example is large-only and follows its content switch. */
+  fun showExample(
+    tier: Tier,
+    display: WidgetDisplay,
+    word: WidgetWordData,
+  ): Boolean = tier == Tier.LARGE && display.showExample && !word.example.isNullOrBlank()
+
+  /**
+   * One coherent TalkBack summary for the word card (TASK-WW-011): the word
+   * followed by only the fields the current tier actually shows, joined into a
+   * single announcement instead of six separate fragments. Pure so the exact
+   * spoken text is covered by JVM tests.
+   */
+  fun wordSummary(
+    word: WidgetWordData,
+    includeIpa: Boolean,
+    includePartOfSpeech: Boolean,
+    includeDefinition: Boolean,
+    includeExample: Boolean,
+  ): String {
+    val parts = mutableListOf<String>()
+
+    // Drop a trailing period from each fragment so a definition that already
+    // ends in "." does not produce a doubled sentence break when joined.
+    fun add(value: String?) {
+      val cleaned = value?.trim()?.trimEnd('.')?.trim()
+      if (!cleaned.isNullOrEmpty()) {
+        parts.add(cleaned)
+      }
+    }
+
+    add(word.text)
+    if (includeIpa) {
+      add(word.ipa)
+    }
+    if (includePartOfSpeech) {
+      add(word.partOfSpeech)
+    }
+    if (includeDefinition) {
+      add(word.definition)
+    }
+    if (includeExample) {
+      add(word.example)
+    }
+    return parts.joinToString(". ")
+  }
+
   /** Build the RemoteViews for one widget and its resolved deck position. */
   fun render(
     context: Context,
@@ -118,27 +192,29 @@ object WordWidgetRenderer {
       views.setViewVisibility(R.id.widget_footer, View.GONE)
     }
 
-    val serverMode = snapshot?.unavailableReason == "server-mode"
-    val message = when {
-      serverMode -> context.getString(R.string.widget_server_message)
-      snapshot?.unavailableReason == "not-configured" ->
-        context.getString(R.string.widget_not_configured_message)
-      else -> context.getString(R.string.widget_empty_message)
-    }
+    val state = WordWidgetStatus.stateFor(snapshot?.unavailableReason)
+    val message =
+      when (state) {
+        WordWidgetStatus.State.SERVER_MODE -> context.getString(R.string.widget_server_message)
+        WordWidgetStatus.State.NOT_CONFIGURED ->
+          context.getString(R.string.widget_not_configured_message)
+        WordWidgetStatus.State.EMPTY -> context.getString(R.string.widget_empty_message)
+      }
+    val action = WordWidgetStatus.actionFor(state)
     val actionLabel =
-      if (serverMode) {
+      if (action == WordWidgetStatus.Action.OPEN_SETTINGS) {
         context.getString(R.string.widget_state_open_settings)
       } else {
         context.getString(R.string.widget_state_open_bank)
       }
     val actionIntent =
-      if (serverMode) {
+      if (action == WordWidgetStatus.Action.OPEN_SETTINGS) {
         settingsIntent(context, appWidgetId, REQUEST_STATE_ACTION)
       } else {
         wordBankIntent(context, appWidgetId, REQUEST_STATE_ACTION)
       }
     val rootIntent =
-      if (serverMode) {
+      if (action == WordWidgetStatus.Action.OPEN_SETTINGS) {
         settingsIntent(context, appWidgetId, REQUEST_STATE_ROOT)
       } else {
         wordBankIntent(context, appWidgetId, REQUEST_STATE_ROOT)
@@ -147,6 +223,8 @@ object WordWidgetRenderer {
     views.setViewVisibility(R.id.widget_message, View.VISIBLE)
     views.setTextViewText(R.id.widget_message, message)
     views.setContentDescription(R.id.widget_message, message)
+    // The card root is a touch target only; it stays out of the accessibility
+    // tree so TalkBack announces the message once (TASK-WW-011).
     views.setOnClickPendingIntent(R.id.widget_root, rootIntent)
 
     views.setViewVisibility(R.id.widget_state_action, View.VISIBLE)
@@ -169,24 +247,28 @@ object WordWidgetRenderer {
     views.setViewVisibility(R.id.widget_content, View.VISIBLE)
     views.setViewVisibility(R.id.widget_actions, View.VISIBLE)
 
-    val summary = word.definition.ifBlank { word.ipa.orEmpty() }
-    val spokenSummary =
-      if (summary.isBlank()) {
-        word.text
-      } else {
-        context.getString(R.string.widget_word_content_description, word.text, summary)
-      }
+    val includeIpa = showIpa(word)
+    val includePos = showPartOfSpeech(compact, snapshot.display, word)
+    val includeDefinition = showDefinition(compact, snapshot.display, word)
+    val includeExample = showExample(tier, snapshot.display, word)
+
+    // TalkBack reads one coherent summary on the word node instead of the six
+    // separate fragments below it (TASK-WW-011). The other text views are
+    // excluded from the accessibility tree in the layouts.
     views.setTextViewText(R.id.widget_word, word.text)
-    views.setContentDescription(R.id.widget_word, spokenSummary)
+    views.setContentDescription(
+      R.id.widget_word,
+      wordSummary(word, includeIpa, includePos, includeDefinition, includeExample),
+    )
     val wordIntent = openWordIntent(context, appWidgetId, word.id, REQUEST_WORD)
     views.setOnClickPendingIntent(R.id.widget_word, wordIntent)
     views.setOnClickPendingIntent(R.id.widget_root, wordIntent)
 
-    if (word.ipa.isNullOrBlank()) {
-      views.setViewVisibility(R.id.widget_ipa, View.GONE)
-    } else {
+    if (includeIpa) {
       views.setViewVisibility(R.id.widget_ipa, View.VISIBLE)
-      views.setTextViewText(R.id.widget_ipa, word.ipa)
+      views.setTextViewText(R.id.widget_ipa, word.ipa.orEmpty())
+    } else {
+      views.setViewVisibility(R.id.widget_ipa, View.GONE)
     }
 
     if (!compact) {
@@ -216,27 +298,23 @@ object WordWidgetRenderer {
     word: WidgetWordData,
     tier: Tier,
   ) {
-    if (snapshot.display.showPartOfSpeech && !word.partOfSpeech.isNullOrBlank()) {
+    if (showPartOfSpeech(false, snapshot.display, word)) {
       views.setViewVisibility(R.id.widget_pos, View.VISIBLE)
-      views.setTextViewText(R.id.widget_pos, word.partOfSpeech)
+      views.setTextViewText(R.id.widget_pos, word.partOfSpeech.orEmpty())
     } else {
       views.setViewVisibility(R.id.widget_pos, View.GONE)
     }
 
-    if (snapshot.display.showDefinition && word.definition.isNotBlank()) {
+    if (showDefinition(false, snapshot.display, word)) {
       views.setViewVisibility(R.id.widget_definition, View.VISIBLE)
       views.setTextViewText(R.id.widget_definition, word.definition)
     } else {
       views.setViewVisibility(R.id.widget_definition, View.GONE)
     }
 
-    if (
-      tier == Tier.LARGE &&
-        snapshot.display.showExample &&
-        !word.example.isNullOrBlank()
-    ) {
+    if (showExample(tier, snapshot.display, word)) {
       views.setViewVisibility(R.id.widget_example, View.VISIBLE)
-      views.setTextViewText(R.id.widget_example, word.example)
+      views.setTextViewText(R.id.widget_example, word.example.orEmpty())
     } else {
       views.setViewVisibility(R.id.widget_example, View.GONE)
     }

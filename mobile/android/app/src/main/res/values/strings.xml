@@ -9,7 +9,6 @@
 
     <!-- Home-screen word widget (WORD_WIDGET_V1 TASK-WW-004). -->
     <string name="widget_description">One word from your word bank with its pronunciation</string>
-    <string name="widget_word_content_description">%1$s. %2$s</string>
     <string name="widget_action_speak">Read aloud</string>
     <string name="widget_action_change">Change word</string>
     <string name="widget_action_details">Details</string>

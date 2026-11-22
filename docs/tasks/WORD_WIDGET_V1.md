@@ -1382,7 +1382,7 @@ and the focused settings state.**
 
 ## TASK-WW-011 — Widget polish: sizes, dark mode, accessibility, status
 
-Status: `[ ]`
+Status: `[x]`
 
 Priority: `P2`
 
