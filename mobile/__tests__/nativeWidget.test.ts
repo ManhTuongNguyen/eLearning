@@ -216,6 +216,18 @@ describe('native widget commands', () => {
     await expect(consumeWidgetLaunchRequest()).resolves.toEqual({ kind: 'settings' });
   });
 
+  it('preserves the scope focus of a change-topic request', async () => {
+    installNative(
+      nativeMock({
+        consumeLaunchRequest: jest.fn(async () => ({ kind: 'settings', focus: 'scope' })),
+      }),
+    );
+    await expect(consumeWidgetLaunchRequest()).resolves.toEqual({
+      kind: 'settings',
+      focus: 'scope',
+    });
+  });
+
   it('normalizes the empty-state word-bank launch request', async () => {
     installNative(
       nativeMock({ consumeLaunchRequest: jest.fn(async () => ({ kind: 'word-bank' })) }),

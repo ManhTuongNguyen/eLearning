@@ -43,7 +43,11 @@ function navigateWhenReady(action: () => void): void {
 /** Apply one consumed request. Returns a toast message when one is needed. */
 async function applyRequest(request: WidgetLaunchRequest): Promise<string | null> {
   if (request.kind === 'settings') {
-    navigateWhenReady(() => navigationRef.navigate('WordWidgetSettings'));
+    if (request.focus === 'scope') {
+      navigateWhenReady(() => navigationRef.navigate('WordWidgetSettings', { focus: 'scope' }));
+    } else {
+      navigateWhenReady(() => navigationRef.navigate('WordWidgetSettings'));
+    }
     return null;
   }
   if (request.kind === 'word-bank') {

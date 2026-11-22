@@ -54,6 +54,9 @@ class WordWidgetProvider : AppWidgetProvider() {
       WordWidgetIntents.ACTION_OPEN_SETTINGS -> {
         startActivitySafely(context, WordWidgetLaunch.settingsIntent(context))
       }
+      WordWidgetIntents.ACTION_OPEN_SETTINGS_SCOPE -> {
+        startActivitySafely(context, WordWidgetLaunch.scopeSettingsIntent(context))
+      }
       WordWidgetIntents.ACTION_OPEN_WORD_BANK -> {
         startActivitySafely(context, WordWidgetLaunch.wordBankIntent(context))
       }

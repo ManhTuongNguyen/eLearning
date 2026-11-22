@@ -5,6 +5,7 @@ object WordWidgetIntents {
   const val ACTION_CHANGE_WORD = "com.elearningmobile.wordwidget.ACTION_CHANGE_WORD"
   const val ACTION_OPEN_WORD = "com.elearningmobile.wordwidget.ACTION_OPEN_WORD"
   const val ACTION_OPEN_SETTINGS = "com.elearningmobile.wordwidget.ACTION_OPEN_SETTINGS"
+  const val ACTION_OPEN_SETTINGS_SCOPE = "com.elearningmobile.wordwidget.ACTION_OPEN_SETTINGS_SCOPE"
   const val ACTION_OPEN_WORD_BANK = "com.elearningmobile.wordwidget.ACTION_OPEN_WORD_BANK"
   const val ACTION_SPEAK = "com.elearningmobile.wordwidget.ACTION_SPEAK"
   const val ACTION_STOP_TTS = "com.elearningmobile.wordwidget.ACTION_STOP_TTS"

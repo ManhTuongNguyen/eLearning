@@ -21,7 +21,7 @@ export interface WordWidgetSyncResult {
 /** One-shot navigation request left by the widget for MainActivity. */
 export type WidgetLaunchRequest =
   | { kind: 'word'; wordId: number }
-  | { kind: 'settings' }
+  | { kind: 'settings'; focus?: 'scope' }
   | { kind: 'word-bank' };
 
 /** Shape of the Kotlin module registered by WordWidgetPackage. */
@@ -199,7 +199,7 @@ export async function consumeWidgetLaunchRequest(): Promise<WidgetLaunchRequest 
     }
     const record = result as Record<string, unknown>;
     if (record.kind === 'settings') {
-      return { kind: 'settings' };
+      return record.focus === 'scope' ? { kind: 'settings', focus: 'scope' } : { kind: 'settings' };
     }
     if (record.kind === 'word-bank') {
       return { kind: 'word-bank' };

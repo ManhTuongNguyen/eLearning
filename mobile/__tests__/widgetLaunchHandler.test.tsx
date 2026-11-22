@@ -142,6 +142,16 @@ describe('WidgetLaunchHandler', () => {
     view.unmount();
   });
 
+  test('opens the settings screen focused on the scope for a change-topic request', async () => {
+    mockedConsume.mockResolvedValue({ kind: 'settings', focus: 'scope' });
+    const view = await renderHandler();
+
+    await waitFor(() =>
+      expect(mockedRef.navigate).toHaveBeenCalledWith('WordWidgetSettings', { focus: 'scope' }),
+    );
+    view.unmount();
+  });
+
   test('opens the word bank for an empty-state request', async () => {
     mockedConsume.mockResolvedValue({ kind: 'word-bank' });
     const view = await renderHandler();

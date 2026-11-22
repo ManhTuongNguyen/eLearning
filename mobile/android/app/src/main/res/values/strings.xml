@@ -14,6 +14,8 @@
     <string name="widget_action_change">Change word</string>
     <string name="widget_action_details">Details</string>
     <string name="widget_action_settings">Change topic</string>
+    <string name="widget_change_topic">Change topic · %1$s</string>
+    <string name="widget_change_topic_description">Change topic, currently %1$s</string>
     <string name="widget_empty_message">No words yet. Add words to your Word bank to see them here.</string>
     <string name="widget_server_message">The word bank is available in serverless mode.</string>
     <string name="widget_not_configured_message">Choose words for this widget in Settings.</string>

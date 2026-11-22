@@ -17,6 +17,7 @@ object WordWidgetLaunch {
   const val EXTRA_WIDGET_WORD_ID = "com.elearningmobile.widget.EXTRA_WORD_ID"
   const val EXTRA_WIDGET_OPEN_SETTINGS = "com.elearningmobile.widget.EXTRA_OPEN_SETTINGS"
   const val EXTRA_WIDGET_OPEN_WORD_BANK = "com.elearningmobile.widget.EXTRA_OPEN_WORD_BANK"
+  const val EXTRA_WIDGET_FOCUS_SCOPE = "com.elearningmobile.widget.EXTRA_FOCUS_SCOPE"
 
   /** The three navigation targets the widget can request. */
   enum class Kind(val wireValue: String) {
@@ -26,7 +27,12 @@ object WordWidgetLaunch {
   }
 
   /** A validated launch request; [wordId] is set only for [Kind.WORD]. */
-  data class Request(val kind: Kind, val wordId: Long? = null)
+  data class Request(
+    val kind: Kind,
+    val wordId: Long? = null,
+    /** `"scope"` when the settings screen should jump to Words to show. */
+    val focus: String? = null,
+  )
 
   private fun baseIntent(context: Context): Intent =
     Intent(context, MainActivity::class.java).addFlags(
@@ -47,11 +53,18 @@ object WordWidgetLaunch {
   fun wordBankIntent(context: Context): Intent =
     baseIntent(context).putExtra(EXTRA_WIDGET_OPEN_WORD_BANK, true)
 
+  /** Open the widget settings screen with the scope section in focus. */
+  fun scopeSettingsIntent(context: Context): Intent =
+    settingsIntent(context).putExtra(EXTRA_WIDGET_FOCUS_SCOPE, true)
+
   /** Serialize a request for the app-private store and the JS bridge. */
   fun encode(request: Request): String {
     val json = JSONObject().put("kind", request.kind.wireValue)
     if (request.kind == Kind.WORD && request.wordId != null && request.wordId > 0L) {
       json.put("wordId", request.wordId)
+    }
+    if (request.kind == Kind.SETTINGS && request.focus != null) {
+      json.put("focus", request.focus)
     }
     return json.toString()
   }
@@ -59,6 +72,9 @@ object WordWidgetLaunch {
   fun encodeWordRequest(wordId: Long): String = encode(Request(Kind.WORD, wordId))
 
   fun encodeSettingsRequest(): String = encode(Request(Kind.SETTINGS))
+
+  fun encodeScopeSettingsRequest(): String =
+    encode(Request(Kind.SETTINGS, focus = FOCUS_SCOPE))
 
   fun encodeWordBankRequest(): String = encode(Request(Kind.WORD_BANK))
 
@@ -82,7 +98,10 @@ object WordWidgetLaunch {
         val wordId = json.optLong("wordId", -1L)
         if (wordId > 0L) Request(Kind.WORD, wordId) else null
       }
-      Kind.SETTINGS.wireValue -> Request(Kind.SETTINGS)
+      Kind.SETTINGS.wireValue -> {
+        val focus = json.optString("focus")
+        Request(Kind.SETTINGS, focus = if (focus == FOCUS_SCOPE) FOCUS_SCOPE else null)
+      }
       Kind.WORD_BANK.wireValue -> Request(Kind.WORD_BANK)
       else -> null
     }
@@ -98,7 +117,9 @@ object WordWidgetLaunch {
       return Request(Kind.WORD, wordId)
     }
     if (intent.getBooleanExtra(EXTRA_WIDGET_OPEN_SETTINGS, false)) {
-      return Request(Kind.SETTINGS)
+      val focus =
+        if (intent.getBooleanExtra(EXTRA_WIDGET_FOCUS_SCOPE, false)) FOCUS_SCOPE else null
+      return Request(Kind.SETTINGS, focus = focus)
     }
     if (intent.getBooleanExtra(EXTRA_WIDGET_OPEN_WORD_BANK, false)) {
       return Request(Kind.WORD_BANK)
@@ -114,6 +135,10 @@ object WordWidgetLaunch {
     intent?.removeExtra(EXTRA_WIDGET_WORD_ID)
     intent?.removeExtra(EXTRA_WIDGET_OPEN_SETTINGS)
     intent?.removeExtra(EXTRA_WIDGET_OPEN_WORD_BANK)
+    intent?.removeExtra(EXTRA_WIDGET_FOCUS_SCOPE)
     return true
   }
+
+  /** The `focus` value the settings screen understands. */
+  const val FOCUS_SCOPE = "scope"
 }

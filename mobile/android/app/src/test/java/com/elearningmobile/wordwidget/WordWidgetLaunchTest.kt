@@ -30,6 +30,25 @@ class WordWidgetLaunchTest {
 
     assertEquals(WordWidgetLaunch.Kind.SETTINGS, request?.kind)
     assertNull(request?.wordId)
+    assertNull(request?.focus)
+  }
+
+  @Test
+  fun `round-trips a scope-focused settings request`() {
+    val raw = WordWidgetLaunch.encodeScopeSettingsRequest()
+    val request = WordWidgetLaunch.decode(raw)
+
+    assertEquals("scope", JSONObject(raw).getString("focus"))
+    assertEquals(WordWidgetLaunch.Kind.SETTINGS, request?.kind)
+    assertEquals(WordWidgetLaunch.FOCUS_SCOPE, request?.focus)
+  }
+
+  @Test
+  fun `ignores an unknown settings focus value`() {
+    val request = WordWidgetLaunch.decode("""{"kind":"settings","focus":"elsewhere"}""")
+
+    assertEquals(WordWidgetLaunch.Kind.SETTINGS, request?.kind)
+    assertNull(request?.focus)
   }
 
   @Test

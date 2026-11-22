@@ -22,6 +22,7 @@ import { ModeProvider } from '../src/mode/ModeContext';
 import { saveApplicationMode } from '../src/mode/modeStorage';
 import type { WordWidgetSettingsScreenProps } from '../src/navigation/types';
 import { WordWidgetSettingsScreen } from '../src/screens/WordWidgetSettingsScreen';
+import { lightColors } from '../src/theme/colors';
 import { ThemeProvider } from '../src/theme/ThemeContext';
 import { requestPinWordWidget } from '../src/widget/nativeWidget';
 import type { WidgetSettings } from '../src/widget/types';
@@ -76,6 +77,11 @@ function screenProps(
     navigation: { navigate, goBack },
     route: { key: 'widget-settings-test', name: 'WordWidgetSettings', params },
   } as unknown as WordWidgetSettingsScreenProps;
+}
+
+function flattenStyle(style: unknown): Record<string, unknown> {
+  const entries = Array.isArray(style) ? style : [style];
+  return Object.assign({}, ...entries.filter(Boolean).map(s => (typeof s === 'object' ? s : {})));
 }
 
 function word(text: string): NewWord {
@@ -434,11 +440,24 @@ describe('WordWidgetSettingsScreen — add to home', () => {
 
 describe('WordWidgetSettingsScreen — focus and accessibility', () => {
   test('focus: scope keeps the scope section reachable and marked', async () => {
-    await renderScreen('serverless', { focus: 'scope' });
+    const props = await renderScreen('serverless', { focus: 'scope' });
 
-    expect(screen.getByTestId('widget-settings-scope')).toBeOnTheScreen();
-    expect(screen.getByTestId('widget-settings-scope-collected').props.accessibilityRole).toBe(
-      'radio',
+    const scope = screen.getByTestId('widget-settings-scope');
+    expect(scope).toBeOnTheScreen();
+    expect(flattenStyle(scope.props.style).borderColor).toBe(lightColors.primary);
+    // The picker is inline, never a Back-trapping modal, and does not open on
+    // its own: the learner remains in control of the settings screen.
+    expect(screen.queryByTestId('widget-settings-topic-picker')).toBeNull();
+
+    fireEvent.press(screen.getByTestId('widget-settings-back'));
+    expect(props.navigation.goBack).toHaveBeenCalledTimes(1);
+  });
+
+  test('the footer says that changing the topic updates the home-screen widget', async () => {
+    await renderScreen();
+
+    expect(screen.getByTestId('widget-settings-footer-note')).toHaveTextContent(
+      /updates the home-screen widget/,
     );
   });
 

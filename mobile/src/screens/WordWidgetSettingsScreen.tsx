@@ -1218,6 +1218,9 @@ export function WordWidgetSettingsScreen({ navigation, route }: WordWidgetSettin
         <Text style={styles.status} testID="widget-settings-status">
           {statusText}
         </Text>
+        <Text style={styles.status} testID="widget-settings-footer-note">
+          Changing the topic here updates the home-screen widget immediately.
+        </Text>
       </ScreenScrollView>
 
       <Toast message={toast?.message ?? null} kind={toast?.kind} testID="widget-settings-toast" />

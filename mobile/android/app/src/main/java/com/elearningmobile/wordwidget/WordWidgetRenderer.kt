@@ -247,10 +247,13 @@ object WordWidgetRenderer {
       return
     }
     views.setViewVisibility(R.id.widget_footer, View.VISIBLE)
-    views.setTextViewText(R.id.widget_topic, word.topicTitle)
+    views.setTextViewText(
+      R.id.widget_topic,
+      context.getString(R.string.widget_change_topic, word.topicTitle),
+    )
     views.setContentDescription(
       R.id.widget_topic,
-      context.getString(R.string.widget_action_settings),
+      context.getString(R.string.widget_change_topic_description, word.topicTitle),
     )
     if (word.senseCount > 1) {
       views.setViewVisibility(R.id.widget_senses, View.VISIBLE)
@@ -262,7 +265,10 @@ object WordWidgetRenderer {
       views.setViewVisibility(R.id.widget_senses, View.GONE)
     }
     val settingsIntent = settingsIntent(context, appWidgetId, REQUEST_SETTINGS)
-    views.setOnClickPendingIntent(R.id.widget_topic, settingsIntent)
+    views.setOnClickPendingIntent(
+      R.id.widget_topic,
+      openSettingsScopeIntent(context, appWidgetId, REQUEST_SETTINGS),
+    )
     views.setOnClickPendingIntent(R.id.widget_settings, settingsIntent)
   }
 
@@ -342,6 +348,13 @@ object WordWidgetRenderer {
     appWidgetId: Int,
     requestOffset: Int,
   ): PendingIntent = broadcast(context, appWidgetId, WordWidgetIntents.ACTION_OPEN_SETTINGS, requestOffset)
+
+  private fun openSettingsScopeIntent(
+    context: Context,
+    appWidgetId: Int,
+    requestOffset: Int,
+  ): PendingIntent =
+    broadcast(context, appWidgetId, WordWidgetIntents.ACTION_OPEN_SETTINGS_SCOPE, requestOffset)
 
   private fun wordBankIntent(
     context: Context,

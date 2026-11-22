@@ -1337,7 +1337,7 @@ Depends on: TASK-WW-004, TASK-WW-008.
 
 ## TASK-WW-010 — One-tap scope shortcut from the widget
 
-Status: `[ ]`
+Status: `[x]`
 
 Priority: `P1`
 
