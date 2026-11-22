@@ -1290,7 +1290,7 @@ before designing the screen, and use `ScreenTitleBar` for the header.**
 
 ## TASK-WW-009 — Widget actions, launch requests and deep links
 
-Status: `[ ]`
+Status: `[x]`
 
 Priority: `P1`
 

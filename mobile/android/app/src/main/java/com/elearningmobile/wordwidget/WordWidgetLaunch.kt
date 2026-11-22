@@ -3,16 +3,30 @@ package com.elearningmobile.wordwidget
 import android.content.Context
 import android.content.Intent
 import com.elearningmobile.MainActivity
+import org.json.JSONObject
 
 /**
  * One-shot navigation requests from the widget to [MainActivity] (TASK-WW-004;
- * completed by TASK-WW-009). The activity stores the request in the widget
- * store; the JS bridge consumes it exactly once.
+ * completed by TASK-WW-009).
+ *
+ * The activity stores the request in the widget store; the JS bridge consumes
+ * it exactly once. Encoding/decoding is pure so the wire format is covered by
+ * JVM tests without an emulator.
  */
 object WordWidgetLaunch {
   const val EXTRA_WIDGET_WORD_ID = "com.elearningmobile.widget.EXTRA_WORD_ID"
   const val EXTRA_WIDGET_OPEN_SETTINGS = "com.elearningmobile.widget.EXTRA_OPEN_SETTINGS"
   const val EXTRA_WIDGET_OPEN_WORD_BANK = "com.elearningmobile.widget.EXTRA_OPEN_WORD_BANK"
+
+  /** The three navigation targets the widget can request. */
+  enum class Kind(val wireValue: String) {
+    WORD("word"),
+    SETTINGS("settings"),
+    WORD_BANK("word-bank"),
+  }
+
+  /** A validated launch request; [wordId] is set only for [Kind.WORD]. */
+  data class Request(val kind: Kind, val wordId: Long? = null)
 
   private fun baseIntent(context: Context): Intent =
     Intent(context, MainActivity::class.java).addFlags(
@@ -25,7 +39,7 @@ object WordWidgetLaunch {
   fun wordIntent(context: Context, wordId: Long): Intent =
     baseIntent(context).putExtra(EXTRA_WIDGET_WORD_ID, wordId)
 
-  /** Open the app settings (widget settings once TASK-WW-008 lands). */
+  /** Open the widget settings screen. */
   fun settingsIntent(context: Context): Intent =
     baseIntent(context).putExtra(EXTRA_WIDGET_OPEN_SETTINGS, true)
 
@@ -33,25 +47,73 @@ object WordWidgetLaunch {
   fun wordBankIntent(context: Context): Intent =
     baseIntent(context).putExtra(EXTRA_WIDGET_OPEN_WORD_BANK, true)
 
-  /** Store a launch request from the activity's intent; true when handled. */
-  fun capture(context: Context, intent: Intent?): Boolean {
-    if (intent == null) {
-      return false
+  /** Serialize a request for the app-private store and the JS bridge. */
+  fun encode(request: Request): String {
+    val json = JSONObject().put("kind", request.kind.wireValue)
+    if (request.kind == Kind.WORD && request.wordId != null && request.wordId > 0L) {
+      json.put("wordId", request.wordId)
     }
-    val store = WordWidgetStore.open(context)
+    return json.toString()
+  }
+
+  fun encodeWordRequest(wordId: Long): String = encode(Request(Kind.WORD, wordId))
+
+  fun encodeSettingsRequest(): String = encode(Request(Kind.SETTINGS))
+
+  fun encodeWordBankRequest(): String = encode(Request(Kind.WORD_BANK))
+
+  /**
+   * Parse a stored request. Unknown kinds, malformed JSON and a word request
+   * without a positive id all resolve to null so a corrupt entry is ignored
+   * instead of navigating somewhere arbitrary.
+   */
+  fun decode(raw: String?): Request? {
+    if (raw == null) {
+      return null
+    }
+    val json =
+      try {
+        JSONObject(raw)
+      } catch (_: Throwable) {
+        return null
+      }
+    return when (json.optString("kind")) {
+      Kind.WORD.wireValue -> {
+        val wordId = json.optLong("wordId", -1L)
+        if (wordId > 0L) Request(Kind.WORD, wordId) else null
+      }
+      Kind.SETTINGS.wireValue -> Request(Kind.SETTINGS)
+      Kind.WORD_BANK.wireValue -> Request(Kind.WORD_BANK)
+      else -> null
+    }
+  }
+
+  /** The request carried by an activity intent, or null for an ordinary start. */
+  fun requestFrom(intent: Intent?): Request? {
+    if (intent == null) {
+      return null
+    }
     val wordId = intent.getLongExtra(EXTRA_WIDGET_WORD_ID, -1L)
     if (wordId > 0L) {
-      store.writePendingLaunchJson("""{"kind":"word","wordId":$wordId}""")
-      return true
+      return Request(Kind.WORD, wordId)
     }
     if (intent.getBooleanExtra(EXTRA_WIDGET_OPEN_SETTINGS, false)) {
-      store.writePendingLaunchJson("""{"kind":"settings"}""")
-      return true
+      return Request(Kind.SETTINGS)
     }
     if (intent.getBooleanExtra(EXTRA_WIDGET_OPEN_WORD_BANK, false)) {
-      store.writePendingLaunchJson("""{"kind":"word-bank"}""")
-      return true
+      return Request(Kind.WORD_BANK)
     }
-    return false
+    return null
+  }
+
+  /** Store a launch request from the activity's intent; true when handled. */
+  fun capture(context: Context, intent: Intent?): Boolean {
+    val request = requestFrom(intent) ?: return false
+    WordWidgetStore.open(context).writePendingLaunchJson(encode(request))
+    // Consume the extras immediately so activity recreation cannot replay it.
+    intent?.removeExtra(EXTRA_WIDGET_WORD_ID)
+    intent?.removeExtra(EXTRA_WIDGET_OPEN_SETTINGS)
+    intent?.removeExtra(EXTRA_WIDGET_OPEN_WORD_BANK)
+    return true
   }
 }

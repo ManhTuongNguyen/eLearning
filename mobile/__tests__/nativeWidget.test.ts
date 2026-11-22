@@ -216,6 +216,13 @@ describe('native widget commands', () => {
     await expect(consumeWidgetLaunchRequest()).resolves.toEqual({ kind: 'settings' });
   });
 
+  it('normalizes the empty-state word-bank launch request', async () => {
+    installNative(
+      nativeMock({ consumeLaunchRequest: jest.fn(async () => ({ kind: 'word-bank' })) }),
+    );
+    await expect(consumeWidgetLaunchRequest()).resolves.toEqual({ kind: 'word-bank' });
+  });
+
   it('drops invalid launch requests', async () => {
     installNative(
       nativeMock({ consumeLaunchRequest: jest.fn(async () => ({ kind: 'word', wordId: -1 })) }),

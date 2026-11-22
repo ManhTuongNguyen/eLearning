@@ -24,9 +24,11 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { AuthProvider } from './src/auth/AuthContext';
 import { CapturedWordSync } from './src/hooks/CapturedWordSync';
 import { ModeProvider } from './src/mode/ModeContext';
+import { navigationRef } from './src/navigation/navigationRef';
 import { RootNavigator } from './src/navigation/RootNavigator';
 import { navigationThemeFor } from './src/theme/navigationTheme';
 import { ThemeProvider, useTheme } from './src/theme/ThemeContext';
+import { WidgetLaunchHandler } from './src/widget/WidgetLaunchHandler';
 import { WordWidgetSync } from './src/widget/WordWidgetSync';
 
 function ThemedChrome({ children }: { children: React.ReactNode }) {
@@ -37,7 +39,7 @@ function ThemedChrome({ children }: { children: React.ReactNode }) {
         barStyle={resolvedScheme === 'dark' ? 'light-content' : 'dark-content'}
         backgroundColor={colors.background}
       />
-      <NavigationContainer theme={navigationThemeFor(resolvedScheme)}>
+      <NavigationContainer ref={navigationRef} theme={navigationThemeFor(resolvedScheme)}>
         {children}
       </NavigationContainer>
     </>
@@ -73,6 +75,8 @@ function App() {
                 {/* Keeps the home-screen widget snapshot in step with the word
                     bank on start, on foreground and after mutations. */}
                 <WordWidgetSync />
+                {/* Handles one-shot word/settings taps from the widget. */}
+                <WidgetLaunchHandler />
                 <RootNavigator />
               </ThemedChrome>
             </AuthProvider>
