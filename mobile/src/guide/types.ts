@@ -21,6 +21,7 @@ export const GUIDE_IDS = [
   'sentences',
   'wordBank',
   'collectedWords',
+  'wordWidget',
   'aiUsage',
   'level',
   'provider',

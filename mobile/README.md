@@ -88,6 +88,7 @@ Both features are documented in full below — this index only points at them.
 | Real-life sentences | Home → Real-life sentences — see [Real-life sentences](#real-life-sentences-serverless) |
 | Word bank | Home → Word bank — see [Word bank](#word-bank-serverless) |
 | Collected words | Word bank → **Collected words** topic (captured via the Android text-selection menu) |
+| Home screen widget | Android launcher widget; configure in Settings → Home screen widget — see [Home screen widget](#home-screen-widget-android-serverless) |
 
 ### Settings (`Settings`)
 
@@ -100,6 +101,7 @@ Both features are documented in full below — this index only points at them.
 | Grammar auto-check | Settings → Grammar — see [Grammar auto-check](#grammar-auto-check-opt-in) |
 | Sentence practice mode *(serverless-only)* | Settings → Sentence practice |
 | Word practice mode *(serverless-only)* | Settings → Word practice |
+| Home screen widget *(serverless-only)* | Settings → Home screen widget (`WordWidgetSettings`) — see [Home screen widget](#home-screen-widget-android-serverless) |
 | Dictionary attribution *(serverless-only)* | Settings → Word bank |
 | Text to speech | Settings → Speech → Text to speech (`TTSSettings`) |
 | Voice manager | `TTSSettings` → Voice manager (`VoiceManager`) |
@@ -367,6 +369,91 @@ not masked; the dictionary client has no retry loop; a word containing a comma
 cannot be entered manually; dictionary quotes and inflection forms are fetched
 but not stored, and word audio is device TTS only (the API's recordings are
 ignored).
+
+## Home screen widget (Android, serverless)
+
+An **Android-only** home-screen widget (WORD_WIDGET_V1) that shows one word from
+the word bank and rotates it. It is **serverless-only**: in server mode it
+renders a short unavailable state with a single button back to the app, and the
+update path reads no local word data. Everything it shows comes from a snapshot
+the app pushes; the widget itself makes no network calls.
+
+### Adding, sizing and removing
+
+- Long-press an empty spot on the home screen → **Widgets** → **eLearning** →
+  drag the word widget out. The picker shows a live preview card.
+- The card is **size-adaptive**. Android reports the instance size; the renderer
+  maps it to a tier (`compact` / `medium` / `large`):
+
+  | Tier | Rough size | Shows |
+  | --- | --- | --- |
+  | Small | 2x1 | word + IPA + the three actions |
+  | Medium | 3x2 / 4x2 | + part of speech + definition |
+  | Large | 3x3+ | full card: + example + topic footer |
+
+  Resizing re-renders in place; shrinking hides the extra fields again and never
+  leaves a blank card. The tier applies **first**; the learner's content
+  switches then trim what remains.
+- The three actions are **Read aloud** (device TTS using the app's speech rate,
+  pitch and voice), **Change word** (advances immediately and stops any
+  speech), and **Details** (opens that word's detail screen). Tapping the word
+  itself opens the same detail screen.
+- Long-press the widget → **Remove** to delete it. Multiple instances share one
+  scope and interval but each keeps its own word position.
+
+### Source, rotation and settings
+
+- Home → **Settings** → **Home screen widget** (also reachable in one tap from
+  the widget while in serverless mode) configures one shared snapshot for every
+  instance:
+  - **Words to show** — *Collected words* (default), *Choose a topic*, or
+    *All topics*. Deleting the chosen topic falls back to Collected words.
+  - **Change every** — 15 minutes / 30 minutes (default) / 1 hour / 3 hours /
+    *Manual only*.
+  - **Rotation on unlock** — advance the word when the phone is unlocked.
+  - The three per-field **content switches** (part of speech, definition,
+    example) — a field the learner turns off is dropped from every tier.
+- Rotation is scheduled with an inexact `AlarmManager` alarm (Doze may delay
+  it); unlock refresh is best-effort on top. With *Manual only*, **Change word**
+  is the only way the word advances.
+
+### How it is wired
+
+- `src/widget/widgetSnapshot.ts` builds the snapshot purely from the word bank
+  (scope resolution, eligibility filtering, primary sense/example selection,
+  deterministic shuffle and a display cap) and reports
+  `available` / `unavailableReason` (`server-mode`, `not-configured`, `no-words`,
+  `cleared`).
+- `src/widget/widgetSync.ts` reads the mode **first**: server mode returns
+  `available=false, unavailableReason='server-mode'` without touching the word
+  database. `src/widget/nativeWidget.ts` is the small native seam, and
+  `WordWidgetSync` (mounted in `App.tsx`) syncs on mount, on app foreground and
+  after word/topic/settings mutations (debounced and coalesced per commit).
+- The native side (`android/app/src/main/java/com/elearningmobile/wordwidget/`)
+  stores the last snapshot in `SharedPreferences` and renders it with
+  `RemoteViews`: `WordWidgetProvider` (render + action routing + per-instance
+  cursor), `WordWidgetStore` (snapshot, cursors, speech prefs),
+  `WordWidgetSelection` (deck/cursor math), `WordWidgetScheduler` and
+  `WordWidgetSystemReceiver` (alarm, boot, unlock), `WordWidgetTtsService` /
+  `WordWidgetTtsActivity` (one-shot speech) and `WordWidgetLaunch` (deep links
+  back into the app).
+- In-app, the widget's launch requests are consumed exactly once by
+  `src/widget/WidgetLaunchHandler.tsx`: a word tap/deleted word opens the word
+  or the word bank, and the widget's scope shortcut opens the settings screen
+  focused on the scope section.
+- **Clear local data** clears the stored snapshot and the empty state appears.
+- Plain JVM tests cover the native pure helpers (`pickTier`, the snapshot
+  parser, cursor selection, rotation, launch encoding, status mapping); Jest
+  covers the snapshot builder, the sync pipeline, the settings screen and the
+  launch handler.
+
+Known limitations, accepted for v1: **Android only** (no iOS WidgetKit); **no
+lock-screen widget**; **Doze may delay** the periodic refresh; **no per-widget
+scope** (one shared snapshot, though each instance keeps its own cursor);
+**no writing practice grades from the widget**; and a **dictionary example may
+be missing** for a word, in which case the large card simply omits that line.
+The full manual device matrix (Android 15 / API 35) is recorded in
+`docs/tasks/WORD_WIDGET_V1.md` under TASK-WW-012.
 
 ## Grammar auto-check (opt-in)
 

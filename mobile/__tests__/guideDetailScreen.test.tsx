@@ -50,6 +50,7 @@ const ALL_ROUTES: (keyof MainStackParamList)[] = [
   'WritingTopicNew',
   'WritingCompose',
   'WritingEntry',
+  'WordWidgetSettings',
 ];
 
 async function renderDetail(guideId: GuideId | string) {

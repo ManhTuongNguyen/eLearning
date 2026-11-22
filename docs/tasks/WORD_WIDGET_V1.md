@@ -1540,7 +1540,7 @@ support is launcher-specific.
 
 ## TASK-WW-013 — Guide, documentation and final state
 
-Status: `[ ]`
+Status: `[x]`
 
 Priority: `P2`
 

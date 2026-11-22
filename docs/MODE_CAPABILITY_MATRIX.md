@@ -23,6 +23,7 @@ serverless is active.
 | Local conversation history | No | Yes | `db/sessionStore`, `db/messageStore` |
 | Real-life sentences (topics, AI generation, SRS practice) | No | Yes | `db/sentenceRepository`, `srs/*`, `Sentence*Screen` |
 | Word bank (topics, AI words + dictionary data, SRS practice, enrichment) | No | Yes | `db/wordRepository`, `serverless/wordGeneration`, `serverless/wordEnrichment`, `serverless/dictionaryApi`, `Word*Screen` |
+| Home-screen word widget (snapshot, rotation, TTS actions) | No | Yes | `widget/widgetSnapshot`, `widget/widgetSync`, `widget/WidgetLaunchHandler`, native `wordwidget/*` |
 | AI chat (turn + retry) | Yes (SSE via backend) | Yes (direct provider) | `useChatTurns` mode branch |
 | Topic suggestions | Yes | Yes | `useMessageSuggestions` mode branch |
 | Improve my English | Yes | Yes | `useMessageImprovement` mode branch |
@@ -66,6 +67,7 @@ both the mode and the auth restore have settled.
 | `WordTopic` | Main | Reachable only through `WordTopics`; local word bank UI | Word list, search, generation, manual input, TTS, delete, Practice | Serverless-only parent route (WORD_BANK_V1 TASK-WB-009) |
 | `WordDetail` | Main | Reachable only through `WordTopic` | All senses, schedule, dictionary fetch, enrich change-review, delete | Serverless-only parent route (WORD_BANK_V1 TASK-WB-013) |
 | `WordPractice` | Main | Reachable only through `WordTopic` | Due-only dictation/recall session (max 20) | Serverless-only parent route (WORD_BANK_V1 TASK-WB-012) |
+| `WordWidgetSettings` | Main | Serverless-only notice, zero word-DB reads | Scope + interval + content-switch editor; pushes a snapshot | In-screen guard (WORD_WIDGET_V1 TASK-WW-008); `widgetSync` returns `server-mode` without local reads |
 | `AIProviderSettings` | Main | Serverless-only notice, no config reads | Full provider editor | In-screen guard (TASK-AUDIT-016) |
 | `Guide` | Main | Hub listing every guide entry | Same listing in both modes | Mode-independent; mode-specific entries carry a badge instead of being hidden |
 | `GuideDetail` | Main | One guide page: steps, AI-request costs, deep link | Same content; deep links into serverless-only screens keep those screens' own guards | Static content from `guide/guideContent` |
@@ -88,7 +90,10 @@ both the mode and the auth restore have settled.
    provider card / clear-local in server mode; `MessageActionsMenu` hides
    the server-only `Select text` entry in serverless (TASK-AUDIT-016); the
    Home "Real-life sentences" and "Word bank" rows exist only in serverless
-   and carry the due-today badge (TASK-SENT-014, WORD_BANK_V1 TASK-WB-015).
+   and carry the due-today badge (TASK-SENT-014, WORD_BANK_V1 TASK-WB-015);
+   the word widget's sync returns a `server-mode` unavailable snapshot without
+   reading the word database, and its settings screen shows a notice in server
+   mode (WORD_WIDGET_V1 TASK-WW-007/008).
 5. **Auth restore isolation** — `AuthProvider` skips keychain reads and
    `/auth/me` entirely while serverless; stored server credentials are
    neither used nor removed by serverless usage.
@@ -108,4 +113,5 @@ both the mode and the auth restore have settled.
 | Menu action gating (`vocabularyEnabled`) | `MessageActionsMenu.test.tsx` |
 | Home sentence row visibility, due badge and clear-data wipe | `homeSentenceRow.test.tsx`, `clearLocalData.test.ts` |
 | Home word-bank row visibility, due badge, clear-data wipe and word screens' mode gating | `wordHomeRow.test.tsx`, `clearLocalData.test.ts`, `wordTopicsScreen.test.tsx` |
+| Widget snapshot/sync serverless-only path, settings screen and launch handler | `widgetSnapshot.test.ts`, `widgetSync.test.ts`, `clearLocalDataWidget.test.ts`, `wordWidgetSettingsScreen.test.tsx`, `widgetLaunchHandler.test.tsx` |
 | Serverless entry from login | `LoginScreen.test.tsx` |

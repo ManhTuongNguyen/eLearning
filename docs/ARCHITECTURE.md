@@ -638,6 +638,47 @@ every grade, and ends with a summary of cards reviewed and
 Again/Hard/Good/Easy counts. When nothing is due it shows "All caught up" and
 the next due time instead of allowing practice ahead.
 
+### 8.9 Home-screen word widget (serverless, Android)
+
+An Android-only home-screen widget (WORD_WIDGET_V1) showing one word-bank word.
+It is serverless-only and offline: React Native pushes a **snapshot** and all
+subsequent rendering happens natively with `RemoteViews`, with no network calls
+and no database reads after the snapshot is stored.
+
+**Snapshot bridge (JS → native).** `src/widget/widgetSnapshot.ts` is pure and
+builds the snapshot from the word bank: it resolves the scope (Collected words
+default, one topic, or all topics, falling back to Collected words when the
+chosen topic was deleted), filters to eligible words, picks one primary
+sense/definition and one example, shuffles deterministically, applies the
+display cap and reports `available` plus an `unavailableReason`
+(`server-mode`, `not-configured`, `no-words`, `cleared`). `src/widget/widgetSync.ts`
+reads the application mode **first**: in server mode it returns
+`available=false, unavailableReason='server-mode'` without touching the word
+database. `src/widget/nativeWidget.ts` wraps the single native module
+(`syncNativeWidgetSnapshot`), and `src/widget/WordWidgetSync.tsx` (mounted in
+`App.tsx`) triggers a sync on mount, on app foreground and after word / topic /
+settings mutations, debounced and coalesced per commit so a burst of changes
+pushes one snapshot. `src/widget/WidgetLaunchHandler.tsx` consumes a widget's
+one-shot launch request exactly once (open a word, the word bank, or the
+settings screen — optionally focused on the scope section).
+
+**Native components.** `mobile/android/.../wordwidget/`:
+`WordWidgetStore` (last snapshot, per-instance cursor, last-word id, speech
+preferences, pending launch, all in `SharedPreferences`), `WordWidgetProvider`
+(`AppWidgetProvider` that renders via `WordWidgetRenderer`, routes the action
+`PendingIntent`s and owns each instance's cursor), `WordWidgetRenderer` (pure
+`pickTier` size rule + `RemoteViews` assembly with `WordWidgetStatus` mapping
+each unavailable reason to one card and one action), `WordWidgetSelection`
+(pure deck/cursor advance with no immediate repeat), `WordWidgetScheduler` +
+`WordWidgetSystemReceiver` (inexact `AlarmManager` rotation; `ACTION_USER_PRESENT`
+unlock refresh with a dedupe window; `BOOT_COMPLETED` / `MY_PACKAGE_REPLACED`
+reschedule + re-render), `WordWidgetTtsService` (+ the transparent
+`WordWidgetTtsActivity` fallback when a background service start is blocked) for
+one-shot speech using the app's rate/pitch/voice, and `WordWidgetLaunch`
+(encodes the deep links into `MainActivity`). The provider is deliberately not
+exported; a corrupt or missing snapshot renders the empty/unavailable state
+instead of crashing the host.
+
 ---
 
 ## 9. Testing strategy

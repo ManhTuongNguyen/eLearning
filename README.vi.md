@@ -421,8 +421,9 @@ chỉ trong nội dung tin nhắn hội thoại.
 - Lịch sử luyện nói: các buổi luyện đã hoàn thành được lưu cục bộ, xem lại, chỉnh sửa và phát lại ở chế độ nghe; nút + trên header tạo chủ đề tùy chỉnh từ tiêu đề và nội dung của bạn (không dùng AI)
 - Câu thực tế (Real-life sentences, chỉ serverless): thu thập câu tiếng Anh thường ngày theo chủ đề, tạo câu mới qua provider của bạn và luyện theo spaced repetition FSRS (Again / Hard / Good / Easy, ngày học mới bắt đầu lúc 4 giờ sáng), gồm dictation và recall theo tình huống
 - Ngân hàng từ (Word bank, chỉ serverless): thu thập vocabulary cho bất kỳ domain nào theo từng chủ đề — AI chọn từ, Free Dictionary API điền toàn bộ nghĩa (mọi senses) và phiên âm IPA — sau đó luyện cùng lịch FSRS, dictation nghe-gõ và recall với từ được che trong ngữ cảnh, kèm enrichment AI cho từng từ qua modal phê duyệt
+- Widget màn hình chính (chỉ serverless, Android): giữ một từ trong Word bank trên màn hình chính — thẻ tự thích ứng theo kích thước (từ + IPA, thêm từ loại và định nghĩa, thêm ví dụ và chủ đề), tự đổi mỗi 15 / 30 / 60 / 180 phút hoặc thủ công, làm mới khi mở khoá và nhấn để mở chi tiết từ
 - Điều chỉnh tốc độ cuộn teleprompter trong Settings
-- Hai mode biệt lập: **Server mode** (đã authenticate) và **Serverless mode** chạy local (Real-life sentences và Word bank chỉ có ở serverless mode)
+- Hai mode biệt lập: **Server mode** (đã authenticate) và **Serverless mode** chạy local (Real-life sentences, Word bank và widget màn hình chính chỉ có ở serverless mode)
 - Hỗ trợ đa LLM provider (OpenRouter, Google Gemini, OpenAI, 9Router, OpenAI-compatible) với model fallback có thứ tự
 
 ## Kiến trúc

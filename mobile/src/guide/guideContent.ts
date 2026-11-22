@@ -485,6 +485,46 @@ export const guideEntries: Record<GuideId, GuideEntry> = {
     tryIt: { label: 'Open Word bank', route: 'WordTopics' },
   },
 
+  wordWidget: {
+    id: 'wordWidget',
+    title: 'Home screen widget',
+    icon: 'words',
+    summary: 'One word from your bank on your home screen, sized to the space you give it.',
+    intro:
+      'Add the eLearning widget from your launcher and it shows one word from the word bank, rotating on the ' +
+      'schedule you choose. The card adapts to its size: a small widget shows the word and its pronunciation, a ' +
+      'medium one adds the part of speech and definition, and a large one shows the full card with an example and ' +
+      'the topic. It is Android-only and, in serverless mode, works entirely offline — it renders the words ' +
+      'already on your device and makes no network calls.',
+    steps: [
+      'Long-press an empty spot on your home screen, choose Widgets, find eLearning and drag the word widget onto the screen.',
+      'Drag its handles to resize: small keeps the word and IPA, medium adds the part of speech and definition, large adds an example and the topic. Shrinking again hides the extra fields without a blank card.',
+      "Tap the speaker to hear the current word, the circular arrow to show the next word, or the arrow to open that word's detail screen.",
+      'Tap the word itself to open its detail screen — Details does the same.',
+      'Open Settings from the widget to choose the words (Collected words, one topic, or all topics) and how often to change (15 minutes, 30 minutes, 1 hour, 3 hours or Manual only).',
+      'Long-press the widget and drag it to Remove to delete it.',
+    ],
+    aiIntro: 'The widget is a free, on-device view of the word bank — it never talks to the AI.',
+    aiUsage: [
+      {
+        action: 'Add, resize, rotate or open a word from the widget',
+        requests: 'No AI requests',
+        note: 'Reads the words already on your device; rotation and speech are on-device.',
+      },
+    ],
+    promptTips: [],
+    tips: [
+      'Serverless only: in server mode the widget shows a short notice and one button back to the app instead of a word.',
+      'Rotation continues best-effort while the app is closed. Unlock refresh can advance the word when you unlock your phone, and Android may delay the periodic refresh (Doze).',
+      'Read aloud uses your Text-to-speech settings — rate, pitch and voice.',
+      'The picker adds one instance; add it again for another one, each keeping its own word position.',
+      'No lock-screen widget, no per-widget scope, and the widget never writes practice grades.',
+      'Android only for now.',
+    ],
+    mode: 'serverless',
+    tryIt: { label: 'Open widget settings', route: 'WordWidgetSettings' },
+  },
+
   aiUsage: {
     id: 'aiUsage',
     title: 'How the app uses AI',
@@ -716,7 +756,15 @@ export const guideSections: GuideSection[] = [
   { title: 'Conversations', ids: ['conversations', 'conversationModes', 'history'] },
   {
     title: 'Practice',
-    ids: ['listening', 'speaking', 'writingJournal', 'sentences', 'wordBank', 'collectedWords'],
+    ids: [
+      'listening',
+      'speaking',
+      'writingJournal',
+      'sentences',
+      'wordBank',
+      'collectedWords',
+      'wordWidget',
+    ],
   },
   { title: 'AI & settings', ids: ['aiUsage', 'level', 'provider', 'tts', 'vocabulary'] },
 ];
