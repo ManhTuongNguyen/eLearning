@@ -997,7 +997,7 @@ Depends on: TASK-WW-002.
 
 ## TASK-WW-004 — Widget layouts, provider and RemoteViews rendering
 
-Status: `[ ]`
+Status: `[x]`
 
 Priority: `P1`
 

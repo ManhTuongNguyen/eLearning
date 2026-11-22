@@ -21,4 +21,19 @@ object WordWidgetConstants {
 
   /** Every supported rotation period; `0` means manual only. */
   val ALLOWED_REFRESH_MINUTES = intArrayOf(0, 15, 30, 60, 180)
+
+  /** Home-screen cell size used to derive the size tier. */
+  const val TIER_CELL_DP = 70
+
+  /** Constant in the cell formula `cells = (dp + 30) / 70`. */
+  const val TIER_GUTTER_DP = 30
+
+  /** ≤ 2 columns (or ≤ 1 row) = compact tier. */
+  const val TIER_COMPACT_MAX_COLS = 2
+
+  /** The large tier needs ≥ 3 columns **and** ≥ 3 rows. */
+  const val TIER_LARGE_MIN_COLS = 3
+
+  /** See [TIER_LARGE_MIN_COLS]. */
+  const val TIER_LARGE_MIN_ROWS = 3
 }

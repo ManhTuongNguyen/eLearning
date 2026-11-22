@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Home-screen word widget dark palette (WORD_WIDGET_V1 TASK-WW-004).
+         Follows the system dark setting, matching the app's dark tokens. -->
+    <color name="widget_background">#1e293b</color>
+    <color name="widget_border">#293548</color>
+    <color name="widget_text_primary">#f9fafb</color>
+    <color name="widget_text_secondary">#cbd5e1</color>
+    <color name="widget_text_muted">#94a3b8</color>
+    <color name="widget_accent">#93c5fd</color>
+    <color name="widget_accent_soft">#263a5a</color>
+    <color name="widget_ripple">#333b82f6</color>
+    <color name="widget_divider">#293548</color>
+</resources>

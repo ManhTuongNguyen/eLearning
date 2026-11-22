@@ -6,4 +6,22 @@
     <string name="capture_menu_label">Save to Word Bank</string>
     <string name="capture_saved">\"%1$s\" saved to Word Bank</string>
     <string name="capture_rejected">Single words only</string>
+
+    <!-- Home-screen word widget (WORD_WIDGET_V1 TASK-WW-004). -->
+    <string name="widget_description">One word from your word bank with its pronunciation</string>
+    <string name="widget_word_content_description">%1$s. %2$s</string>
+    <string name="widget_action_speak">Read aloud</string>
+    <string name="widget_action_change">Change word</string>
+    <string name="widget_action_details">Details</string>
+    <string name="widget_action_settings">Change topic</string>
+    <string name="widget_empty_message">No words yet. Add words to your Word bank to see them here.</string>
+    <string name="widget_server_message">The word bank is available in serverless mode.</string>
+    <string name="widget_not_configured_message">Choose words for this widget in Settings.</string>
+    <string name="widget_state_open_bank">Open Word bank</string>
+    <string name="widget_state_open_settings">Open Settings</string>
+    <string name="widget_senses_hint">+%1$d meanings</string>
+    <string name="widget_preview_word">serendipity</string>
+    <string name="widget_preview_ipa">/ˌserənˈdɪpəti/</string>
+    <string name="widget_preview_pos">noun</string>
+    <string name="widget_preview_definition">The chance occurrence of a happy or beneficial discovery.</string>
 </resources>

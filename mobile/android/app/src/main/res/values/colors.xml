@@ -1,4 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#4C63E8</color>
+
+    <!-- Home-screen word widget palette (WORD_WIDGET_V1 TASK-WW-004).
+         Mirrors the app's light theme tokens in src/theme/colors.ts so the
+         widget looks like a card from the app. The widget follows the system
+         light/dark setting via values-night. -->
+    <color name="widget_background">#ffffff</color>
+    <color name="widget_border">#e5e7eb</color>
+    <color name="widget_text_primary">#111827</color>
+    <color name="widget_text_secondary">#4b5563</color>
+    <color name="widget_text_muted">#6b7280</color>
+    <color name="widget_accent">#2563eb</color>
+    <color name="widget_accent_soft">#eff6ff</color>
+    <color name="widget_ripple">#332563eb</color>
+    <color name="widget_divider">#e5e7eb</color>
 </resources>

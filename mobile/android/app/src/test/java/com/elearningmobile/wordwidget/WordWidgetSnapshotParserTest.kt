@@ -132,4 +132,84 @@ class WordWidgetSnapshotParserTest {
     assertNull(parsed.unavailableReason)
     assertNull(parsed.speech.voiceId)
   }
+
+  @Test
+  fun `parses the shuffled deck with every rendered field`() {
+    val parsed =
+      WordWidgetSnapshotParser.parse(
+        """
+        {
+          "version": 1,
+          "available": true,
+          "words": [
+            {
+              "id": 7,
+              "text": "serendipity",
+              "ipa": "/ˌserənˈdɪpəti/",
+              "partOfSpeech": "noun",
+              "definition": "A happy accident.",
+              "example": "Finding it was pure serendipity.",
+              "topicId": 3,
+              "topicTitle": "Advanced",
+              "senseCount": 2
+            }
+          ]
+        }
+        """.trimIndent()
+      )!!
+
+    assertEquals(
+      listOf(
+        WidgetWordData(
+          id = 7,
+          text = "serendipity",
+          ipa = "/ˌserənˈdɪpəti/",
+          partOfSpeech = "noun",
+          definition = "A happy accident.",
+          example = "Finding it was pure serendipity.",
+          topicId = 3,
+          topicTitle = "Advanced",
+          senseCount = 2,
+        )
+      ),
+      parsed.words,
+    )
+  }
+
+  @Test
+  fun `drops malformed deck entries instead of failing the snapshot`() {
+    val parsed =
+      WordWidgetSnapshotParser.parse(
+        """
+        {
+          "version": 1,
+          "available": true,
+          "words": [
+            "not-an-object",
+            { "id": 0, "text": "zero" },
+            { "id": 2 },
+            { "id": 3, "text": "   " },
+            { "id": 4, "text": "kept" },
+            { "id": "5", "text": "string-id" }
+          ]
+        }
+        """.trimIndent()
+      )!!
+
+    assertEquals(listOf(4L), parsed.words.map { it.id })
+    assertEquals("kept", parsed.words.single().text)
+    assertNull(parsed.words.single().ipa)
+    assertEquals("", parsed.words.single().definition)
+    assertEquals(0, parsed.words.single().senseCount)
+  }
+
+  @Test
+  fun `non-array words section yields an empty deck`() {
+    val parsed =
+      WordWidgetSnapshotParser.parse(
+        """{"version":1,"available":true,"words":"not-an-array"}"""
+      )!!
+
+    assertTrue(parsed.words.isEmpty())
+  }
 }

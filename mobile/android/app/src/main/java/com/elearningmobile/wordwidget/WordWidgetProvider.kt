@@ -1,0 +1,210 @@
+package com.elearningmobile.wordwidget
+
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+
+/**
+ * AppWidgetProvider for the home-screen word widget (TASK-WW-004).
+ *
+ * Native code owns rendering, the per-instance cursor and the action routing;
+ * React Native only supplies the snapshot. Every entry point is defensive so
+ * a null/malformed snapshot or a launcher quirk renders the empty state
+ * instead of crashing the widget host.
+ */
+class WordWidgetProvider : AppWidgetProvider() {
+
+  companion object {
+    /** Service class addressed as a string until TASK-WW-006 creates it. */
+    private const val TTS_SERVICE_CLASS =
+      "com.elearningmobile.wordwidget.WordWidgetTtsService"
+  }
+
+  override fun onUpdate(
+    context: Context,
+    appWidgetManager: AppWidgetManager,
+    appWidgetIds: IntArray,
+  ) {
+    val store = WordWidgetStore.open(context)
+    appWidgetIds.forEach { id -> renderWidget(context, appWidgetManager, store, id) }
+    scheduleFromSnapshot(context, store)
+  }
+
+  override fun onReceive(context: Context, intent: Intent) {
+    val action = intent.action
+    if (action == null || action == AppWidgetManager.ACTION_APPWIDGET_UPDATE) {
+      super.onReceive(context, intent)
+      return
+    }
+    when (action) {
+      WordWidgetIntents.ACTION_CHANGE_WORD -> {
+        val appWidgetId = intent.getIntExtra(WordWidgetIntents.EXTRA_APPWIDGET_ID, -1)
+        if (appWidgetId >= 0) {
+          advanceWidget(context, appWidgetId)
+        }
+      }
+      WordWidgetScheduler.ACTION_REFRESH -> {
+        stopTts(context)
+        renderAll(context)
+      }
+      WordWidgetIntents.ACTION_OPEN_WORD -> {
+        val wordId = intent.getLongExtra(WordWidgetIntents.EXTRA_WORD_ID, -1L)
+        if (wordId > 0L) {
+          startActivitySafely(context, WordWidgetLaunch.wordIntent(context, wordId))
+        }
+      }
+      WordWidgetIntents.ACTION_OPEN_SETTINGS -> {
+        startActivitySafely(context, WordWidgetLaunch.settingsIntent(context))
+      }
+      WordWidgetIntents.ACTION_OPEN_WORD_BANK -> {
+        startActivitySafely(context, WordWidgetLaunch.wordBankIntent(context))
+      }
+      WordWidgetIntents.ACTION_SPEAK -> {
+        val text = intent.getStringExtra(WordWidgetIntents.EXTRA_WORD_TEXT)
+        if (!text.isNullOrBlank()) {
+          speak(context, text)
+        }
+      }
+      WordWidgetIntents.ACTION_STOP_TTS -> stopTts(context)
+      else -> super.onReceive(context, intent)
+    }
+  }
+
+  override fun onEnabled(context: Context) {
+    val store = WordWidgetStore.open(context)
+    scheduleFromSnapshot(context, store)
+  }
+
+  override fun onDisabled(context: Context) {
+    WordWidgetScheduler.cancel(context)
+    stopTts(context)
+  }
+
+  override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+    val store = WordWidgetStore.open(context)
+    appWidgetIds.forEach { id ->
+      store.removeCursor(id)
+      store.removeLastWordId(id)
+    }
+  }
+
+  override fun onAppWidgetOptionsChanged(
+    context: Context,
+    appWidgetManager: AppWidgetManager,
+    appWidgetId: Int,
+    newOptions: Bundle,
+  ) {
+    // Recompute the tier for this widget only; the full layout degrades
+    // gracefully because every field is hidden/shown independently.
+    val store = WordWidgetStore.open(context)
+    renderWidget(context, appWidgetManager, store, appWidgetId)
+  }
+
+  // --- Rendering ------------------------------------------------------------
+
+  private fun renderAll(context: Context) {
+    val manager = AppWidgetManager.getInstance(context) ?: return
+    val ids =
+      manager.getAppWidgetIds(ComponentName(context, WordWidgetProvider::class.java))
+    val store = WordWidgetStore.open(context)
+    ids.forEach { id -> renderWidget(context, manager, store, id) }
+  }
+
+  private fun renderWidget(
+    context: Context,
+    manager: AppWidgetManager,
+    store: WordWidgetStore,
+    appWidgetId: Int,
+  ) {
+    try {
+      val snapshot = store.snapshot()
+      val words = if (snapshot?.available == true) snapshot.words else emptyList()
+      val index =
+        if (words.isEmpty()) {
+          -1
+        } else {
+          WordWidgetSelection.resolveIndex(words, store.cursor(appWidgetId), store.lastWordId(appWidgetId))
+        }
+      if (index >= 0) {
+        // Keep the cursor aligned with the displayed word so "Change word"
+        // advances from what the learner actually sees.
+        store.setCursor(appWidgetId, index)
+        store.setLastWordId(appWidgetId, words[index].id)
+      }
+      val tier = WordWidgetRenderer.pickTier(manager.getAppWidgetOptions(appWidgetId))
+      manager.updateAppWidget(
+        appWidgetId,
+        WordWidgetRenderer.render(context, appWidgetId, snapshot, tier, index),
+      )
+    } catch (_: Throwable) {
+      // A corrupt snapshot or a launcher error must never crash the host.
+    }
+  }
+
+  private fun advanceWidget(context: Context, appWidgetId: Int) {
+    val manager = AppWidgetManager.getInstance(context) ?: return
+    val store = WordWidgetStore.open(context)
+    val snapshot = store.snapshot()
+    val words = if (snapshot?.available == true) snapshot.words else emptyList()
+    if (words.isNotEmpty()) {
+      val current =
+        WordWidgetSelection.resolveIndex(words, store.cursor(appWidgetId), store.lastWordId(appWidgetId))
+      val next = WordWidgetSelection.nextIndex(words, current)
+      if (next >= 0) {
+        store.setCursor(appWidgetId, next)
+        store.setLastWordId(appWidgetId, words[next].id)
+        store.setLastAdvanceAt(System.currentTimeMillis())
+      }
+    }
+    stopTts(context)
+    renderWidget(context, manager, store, appWidgetId)
+  }
+
+  private fun scheduleFromSnapshot(context: Context, store: WordWidgetStore) {
+    val snapshot = store.snapshot()
+    if (snapshot != null && !snapshot.available) {
+      WordWidgetScheduler.cancel(context)
+      return
+    }
+    val minutes = snapshot?.refresh?.minutes ?: WordWidgetConstants.DEFAULT_REFRESH_MINUTES
+    WordWidgetScheduler.schedule(context, minutes)
+  }
+
+  // --- TTS bridge (service arrives in TASK-WW-006) --------------------------
+
+  private fun speak(context: Context, text: String) {
+    try {
+      val intent =
+        Intent()
+          .setClassName(context.packageName, TTS_SERVICE_CLASS)
+          .setAction(WordWidgetIntents.ACTION_SPEAK)
+          .putExtra(WordWidgetIntents.EXTRA_WORD_TEXT, text)
+      context.startService(intent)
+    } catch (_: Throwable) {
+      // A blocked background start is silent; the widget stays usable.
+    }
+  }
+
+  private fun stopTts(context: Context) {
+    try {
+      val intent =
+        Intent()
+          .setClassName(context.packageName, TTS_SERVICE_CLASS)
+          .setAction(WordWidgetIntents.ACTION_STOP_TTS)
+      context.startService(intent)
+    } catch (_: Throwable) {
+      // Nothing to stop or the OS blocked the start; no crash.
+    }
+  }
+
+  private fun startActivitySafely(context: Context, intent: Intent) {
+    try {
+      context.startActivity(intent)
+    } catch (_: Throwable) {
+      // The app may be unavailable while updating; never crash the widget.
+    }
+  }
+}

@@ -27,6 +27,7 @@ class WordWidgetStore(private val preferences: SharedPreferences) {
     const val KEY_PENDING_LAUNCH_JSON = "pending_launch_json"
 
     private const val CURSOR_PREFIX = "cursor_"
+    private const val LAST_WORD_PREFIX = "last_word_"
 
     /** Open the app-private widget store. */
     fun open(context: Context): WordWidgetStore {
@@ -37,6 +38,9 @@ class WordWidgetStore(private val preferences: SharedPreferences) {
 
     /** Stable key for one widget instance's deck position. */
     fun cursorKey(appWidgetId: Int): String = "$CURSOR_PREFIX$appWidgetId"
+
+    /** Stable key for the word a widget currently displays. */
+    fun lastWordKey(appWidgetId: Int): String = "$LAST_WORD_PREFIX$appWidgetId"
   }
 
   // --- Snapshot -------------------------------------------------------------
@@ -63,14 +67,15 @@ class WordWidgetStore(private val preferences: SharedPreferences) {
   }
 
   /**
-   * Remove the snapshot, its timestamp and every widget cursor. Speech
-   * preferences are deliberately kept so TTS keeps the learner's voice.
+   * Remove the snapshot, its timestamp and every widget cursor/displayed-word
+   * key. Speech preferences are deliberately kept so TTS keeps the learner's
+   * voice.
    */
   fun clearSnapshot() {
     val editor =
       preferences.edit().remove(KEY_SNAPSHOT_JSON).remove(KEY_SNAPSHOT_UPDATED_AT)
     for (key in preferences.all.keys) {
-      if (key.startsWith(CURSOR_PREFIX)) {
+      if (key.startsWith(CURSOR_PREFIX) || key.startsWith(LAST_WORD_PREFIX)) {
         editor.remove(key)
       }
     }
@@ -95,6 +100,28 @@ class WordWidgetStore(private val preferences: SharedPreferences) {
   /** Forget one widget's cursor (called when the widget is deleted). */
   fun removeCursor(appWidgetId: Int) {
     preferences.edit().remove(cursorKey(appWidgetId)).apply()
+  }
+
+  /**
+   * The word id a widget currently displays, or null when it has never
+   * rendered one. Used to keep the displayed word across an app sync.
+   */
+  fun lastWordId(appWidgetId: Int): Long? =
+    try {
+      val value = preferences.getLong(lastWordKey(appWidgetId), 0L)
+      if (value > 0L) value else null
+    } catch (_: ClassCastException) {
+      null
+    }
+
+  /** Record the word a widget currently displays. */
+  fun setLastWordId(appWidgetId: Int, wordId: Long) {
+    preferences.edit().putLong(lastWordKey(appWidgetId), wordId).apply()
+  }
+
+  /** Forget the displayed word for one widget. */
+  fun removeLastWordId(appWidgetId: Int) {
+    preferences.edit().remove(lastWordKey(appWidgetId)).apply()
   }
 
   // --- Rotation dedupe ------------------------------------------------------

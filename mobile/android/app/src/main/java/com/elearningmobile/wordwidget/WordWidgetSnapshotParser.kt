@@ -22,6 +22,19 @@ data class WidgetSpeech(
   val voiceId: String? = null,
 )
 
+/** One word as the native renderer consumes it (already sanitized by JS). */
+data class WidgetWordData(
+  val id: Long,
+  val text: String,
+  val ipa: String?,
+  val partOfSpeech: String?,
+  val definition: String,
+  val example: String?,
+  val topicId: Long,
+  val topicTitle: String,
+  val senseCount: Int,
+)
+
 /** The subset of the JS snapshot the native side needs, parsed defensively. */
 data class WidgetSnapshotData(
   val version: Int,
@@ -33,6 +46,8 @@ data class WidgetSnapshotData(
   val speech: WidgetSpeech,
   /** The exact snapshot string received from JS (stored verbatim). */
   val rawJson: String,
+  /** The shuffled deck; malformed entries are dropped. */
+  val words: List<WidgetWordData> = emptyList(),
 )
 
 /**
@@ -80,6 +95,7 @@ object WordWidgetSnapshotParser {
       refresh = parseRefresh(json.optJSONObject("refresh")),
       speech = parseSpeech(json.optJSONObject("speech")),
       rawJson = rawJson,
+      words = parseWords(json),
     )
   }
 
@@ -148,5 +164,40 @@ object WordWidgetSnapshotParser {
       return fallback
     }
     return number.toFloat()
+  }
+
+  /**
+   * Parse the shuffled deck defensively: entries without a positive id or a
+   * non-blank word are dropped, and every optional field falls back to null
+   * or an empty string. A corrupt deck therefore renders the empty state.
+   */
+  private fun parseWords(json: JSONObject): List<WidgetWordData> {
+    val array = json.optJSONArray("words") ?: return emptyList()
+    val words = mutableListOf<WidgetWordData>()
+    for (index in 0 until array.length()) {
+      val entry = array.optJSONObject(index) ?: continue
+      val id = when (val value = entry.opt("id")) {
+        is Number -> value.toLong()
+        else -> -1L
+      }
+      val text = optionalString(entry, "text") ?: continue
+      if (id <= 0L) {
+        continue
+      }
+      words.add(
+        WidgetWordData(
+          id = id,
+          text = text,
+          ipa = optionalString(entry, "ipa"),
+          partOfSpeech = optionalString(entry, "partOfSpeech"),
+          definition = optionalString(entry, "definition") ?: "",
+          example = optionalString(entry, "example"),
+          topicId = (entry.opt("topicId") as? Number)?.toLong() ?: 0L,
+          topicTitle = optionalString(entry, "topicTitle") ?: "",
+          senseCount = (entry.opt("senseCount") as? Number)?.toInt() ?: 0,
+        ),
+      )
+    }
+    return words
   }
 }
