@@ -66,6 +66,7 @@ import type { TextToSpeechEngine } from '../tts/textToSpeech';
 import { getSpeechEngine } from '../tts/textToSpeech';
 import { useSpeechPlayback } from '../tts/useSpeechPlayback';
 import { describeError } from '../utils/describeError';
+import { notifyWordWidgetDataChanged } from '../widget/widgetEvents';
 import { AddWordsModal } from './AddWordsModal';
 import { GenerateWordsModal } from './GenerateWordsModal';
 import {
@@ -464,6 +465,8 @@ export function WordTopicScreen({
           );
       setSummary(result);
       setGenerateOpen(false);
+      // The pipeline already persisted the candidates; refresh the widget.
+      notifyWordWidgetDataChanged();
       // Open the review modal over this run's candidates, with the
       // cross-topic duplicate hints the rows may show.
       setReviewCandidates(result.words);
@@ -522,6 +525,8 @@ export function WordTopicScreen({
       setSummary(result);
       setManualOpen(false);
       setManualText('');
+      // addManualWords persists the words immediately; refresh the widget.
+      notifyWordWidgetDataChanged();
       setReviewCandidates(result.words);
       const hints: Record<number, string> = {};
       for (const word of result.words) {
@@ -573,6 +578,7 @@ export function WordTopicScreen({
       // Remove from the underlying list, not just the filtered view.
       setWords(previous => previous.filter(word => word.id !== target.id));
       setDeleteTarget(null);
+      notifyWordWidgetDataChanged();
     } catch (err) {
       setDeleteError(`Could not delete the word: ${describeError(err)}`);
     } finally {
@@ -610,6 +616,8 @@ export function WordTopicScreen({
             await deleteWord(tx, candidate.id);
           }
         });
+        // Rejected candidates are gone; refresh the widget deck.
+        notifyWordWidgetDataChanged();
         setSummary(previous =>
           previous
             ? {

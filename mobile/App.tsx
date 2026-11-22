@@ -27,6 +27,7 @@ import { ModeProvider } from './src/mode/ModeContext';
 import { RootNavigator } from './src/navigation/RootNavigator';
 import { navigationThemeFor } from './src/theme/navigationTheme';
 import { ThemeProvider, useTheme } from './src/theme/ThemeContext';
+import { WordWidgetSync } from './src/widget/WordWidgetSync';
 
 function ThemedChrome({ children }: { children: React.ReactNode }) {
   const { resolvedScheme, colors } = useTheme();
@@ -69,6 +70,9 @@ function App() {
                 {/* Drains Android text-selection captures into the word bank
                     whenever the app becomes active (WORD_CAPTURE_V1). */}
                 <CapturedWordSync />
+                {/* Keeps the home-screen widget snapshot in step with the word
+                    bank on start, on foreground and after mutations. */}
+                <WordWidgetSync />
                 <RootNavigator />
               </ThemedChrome>
             </AuthProvider>

@@ -52,6 +52,7 @@ import type { TextToSpeechEngine } from '../tts/textToSpeech';
 import { getSpeechEngine } from '../tts/textToSpeech';
 import { useSpeechPlayback } from '../tts/useSpeechPlayback';
 import { describeError } from '../utils/describeError';
+import { notifyWordWidgetDataChanged } from '../widget/widgetEvents';
 import { WordEnrichReviewModal } from './WordEnrichReviewModal';
 import { WordScheduleCard } from './WordScheduleCard';
 
@@ -304,6 +305,7 @@ export function WordDetailScreen({
           setWord(updated);
         }
         setFetchMessage('Dictionary data saved.');
+        notifyWordWidgetDataChanged();
       } else if (outcome.outcome === 'not-found') {
         setFetchMessage(NOT_FOUND_MESSAGE);
       } else {
@@ -364,6 +366,7 @@ export function WordDetailScreen({
         setWord(updated);
       }
       setProposal(null);
+      notifyWordWidgetDataChanged();
     } catch (err) {
       setEnrichError(describeError(err));
     } finally {
@@ -391,6 +394,7 @@ export function WordDetailScreen({
       await deleteWord(db, word.id);
       setDeleteOpen(false);
       stop();
+      notifyWordWidgetDataChanged();
       navigation.goBack();
     } catch (err) {
       setDeleteError(describeError(err));

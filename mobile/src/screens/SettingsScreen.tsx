@@ -79,6 +79,7 @@ import {
 import type { ThemeColors } from '../theme/colors';
 import type { ThemeMode } from '../theme/ThemeContext';
 import { useTheme } from '../theme/ThemeContext';
+import { notifyWordWidgetDataChanged } from '../widget/widgetEvents';
 import { AIProviderStatusCard, type ProviderStatus } from './AIProviderStatusCard';
 
 const THEME_OPTIONS: Array<{
@@ -1006,7 +1007,12 @@ export function SettingsScreen({ navigation, route }: SettingsScreenProps) {
                 key={option.value}
                 accessibilityRole="radio"
                 accessibilityState={{ checked: isSelected }}
-                onPress={() => setApplicationMode(option.value)}
+                onPress={() => {
+                  setApplicationMode(option.value);
+                  // The widget is serverless-only: a mode switch must push the
+                  // server-mode unavailable snapshot (or rebuild in serverless).
+                  notifyWordWidgetDataChanged();
+                }}
                 style={({ pressed }) => [
                   styles.modeOption,
                   isSelected && styles.modeOptionSelected,

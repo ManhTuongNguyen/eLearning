@@ -7,6 +7,7 @@
  * - Resets auto-increment counters so new sessions start from 1
  * - Leaves authentication tokens (AsyncStorage) untouched
  */
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Keychain from 'react-native-keychain';
 
 import { clearServerlessLocalData, resetLocalDatabaseForTests } from '../src/db/clearLocalData';
@@ -42,33 +43,17 @@ import { loadServerlessApiKey, saveServerlessApiKey } from '../src/serverless/se
 import { DEFAULT_FSRS_CONFIG } from '../src/srs/config';
 import { openSqlJsDriver } from '../testing/sqlJsDriver';
 
-const mockAsyncStorageStore = new Map<string, string>();
-const mockAsyncStorage = {
-  setItem: jest.fn(async (key: string, value: string) => {
-    mockAsyncStorageStore.set(key, value);
-  }),
-  getItem: jest.fn(async (key: string) => mockAsyncStorageStore.get(key) ?? null),
-  removeItem: jest.fn(async (key: string) => {
-    mockAsyncStorageStore.delete(key);
-  }),
-  __resetAsyncStorageStore: () => {
-    mockAsyncStorageStore.clear();
-  },
-};
-
-jest.mock('@react-native-async-storage/async-storage', () => ({
-  __esModule: true,
-  default: mockAsyncStorage,
-  setItem: mockAsyncStorage.setItem,
-  getItem: mockAsyncStorage.getItem,
-  removeItem: mockAsyncStorage.removeItem,
-  __resetAsyncStorageStore: mockAsyncStorage.__resetAsyncStorageStore,
-}));
-
 const mockedKeychain = Keychain as jest.Mocked<typeof Keychain> & {
   __resetKeychainStore: () => void;
 };
-const asyncStorage = mockAsyncStorage;
+/**
+ * The shared in-memory AsyncStorage mock (jest.setup.js). Using it here keeps
+ * the mock factory free of outer-const references, which matters now that
+ * `clearLocalData` transitively imports the widget settings store on load.
+ */
+const asyncStorage = AsyncStorage as typeof AsyncStorage & {
+  __resetAsyncStorageStore: () => void;
+};
 
 const SERVERLESS_SERVICE = 'com.elearningmobile.serverless';
 const SECRET = 'sk-or-v1-test-secret-do-not-leak';

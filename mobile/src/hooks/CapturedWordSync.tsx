@@ -15,6 +15,7 @@ import { AppState } from 'react-native';
 import { getLocalDatabase } from '../db/database';
 import { lookupDictionaryWord } from '../serverless/dictionaryApi';
 import { processCapturedWords } from '../serverless/wordCapture';
+import { notifyWordWidgetDataChanged } from '../widget/widgetEvents';
 
 async function syncCapturedWords(running: { current: boolean }): Promise<void> {
   if (running.current) {
@@ -23,7 +24,12 @@ async function syncCapturedWords(running: { current: boolean }): Promise<void> {
   running.current = true;
   try {
     const db = await getLocalDatabase();
-    await processCapturedWords(db, { lookup: word => lookupDictionaryWord(word, fetch) });
+    const result = await processCapturedWords(db, {
+      lookup: word => lookupDictionaryWord(word, fetch),
+    });
+    if (result.added > 0) {
+      notifyWordWidgetDataChanged();
+    }
   } catch {
     // Best-effort: an untouched queue is replayed on the next activation.
   } finally {

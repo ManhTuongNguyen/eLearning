@@ -9,6 +9,8 @@
 
 import { SUPPORTED_PROVIDER_IDS } from '../serverless/providerRegistry';
 import { clearServerlessApiKey } from '../serverless/secureApiKey';
+import { clearNativeWidgetSnapshot } from '../widget/nativeWidget';
+import { clearWidgetSettings } from '../widget/widgetSettings';
 import { getLocalDatabase } from './database';
 import type { SqlDriver, SqlExecutor } from './driver';
 
@@ -87,6 +89,13 @@ export async function clearServerlessLocalData(
         "'writing_feedback_jobs', 'writing_entries', 'writing_daily_prompts', 'writing_topics')",
     );
   });
+
+  // The widget (WORD_WIDGET_V1 TASK-WW-007) is a derived view of the word bank,
+  // so the wipe must remove its native snapshot and reset its settings. This
+  // runs only after the SQLite transaction committed: a failed wipe never
+  // leaves the widget pointing at data that still exists.
+  await clearNativeWidgetSnapshot();
+  await clearWidgetSettings();
 
   // Secure storage is outside the SQLite transaction; clear it after
   // the database succeeds so a database failure does not orphan the keys.

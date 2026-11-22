@@ -47,6 +47,7 @@ import { canPracticeAll } from '../srs/session';
 import type { ThemeColors } from '../theme/colors';
 import { useTheme } from '../theme/ThemeContext';
 import { describeError } from '../utils/describeError';
+import { notifyWordWidgetDataChanged } from '../widget/widgetEvents';
 import {
   DEFAULT_TOPIC_PRACTICE_SETTINGS,
   PracticeSettingsModal,
@@ -260,6 +261,7 @@ export function WordTopicsScreen({ navigation }: WordTopicsScreenProps) {
         setForm(null);
         setReloadKey(key => key + 1);
       }
+      notifyWordWidgetDataChanged();
     } catch (err) {
       setSaveError(describeError(err));
     } finally {
@@ -303,6 +305,7 @@ export function WordTopicsScreen({ navigation }: WordTopicsScreenProps) {
       await deleteWordTopic(db, target.id);
       setTopics(previous => previous.filter(topic => topic.id !== target.id));
       setDeleteTarget(null);
+      notifyWordWidgetDataChanged();
     } catch (err) {
       setDeleteError(describeError(err));
     } finally {

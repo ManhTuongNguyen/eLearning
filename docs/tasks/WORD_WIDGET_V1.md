@@ -1173,7 +1173,7 @@ Depends on: TASK-WW-004.
 
 ## TASK-WW-007 — Snapshot sync service, triggers, mode gating and clearing
 
-Status: `[ ]`
+Status: `[x]`
 
 Priority: `P1`
 
