@@ -383,21 +383,26 @@ the app pushes; the widget itself makes no network calls.
 - Long-press an empty spot on the home screen → **Widgets** → **eLearning** →
   drag the word widget out. The picker shows a live preview card.
 - The card is **size-adaptive**. Android reports the instance size; the renderer
-  maps it to a tier (`compact` / `medium` / `large`):
+  derives one tier from its rows and columns:
 
-  | Tier | Rough size | Shows |
+  | Tier | Rough size | Layout |
   | --- | --- | --- |
-  | Small | 2x1 | word + IPA + the three actions |
-  | Medium | 3x2 / 4x2 | + part of speech + definition |
-  | Large | 3x3+ | full card: + example + topic footer |
+  | Compact | ≤ 2 rows: 2x1, 2x2, 3x1, 3x2, 4x1, 4x2 | one row with `word /IPA/` + part of speech (4x1) + speaker + shuffle, then the definition on 3x1/4x1 |
+  | Large | 3+ rows: 2x3, 3x3, 4x3, 4x4, … | large card + further definitions + example |
+  | Large, narrow | 2 columns from 4 rows: 2x4, 2x5 | large card **without** the example |
+  | Full | 4 columns × 5+ rows | large card + further definitions + example + topic footer |
 
   Resizing re-renders in place; shrinking hides the extra fields again and never
   leaves a blank card. The tier applies **first**; the learner's content
-  switches then trim what remains.
-- The three actions are **Read aloud** (device TTS using the app's speech rate,
-  pitch and voice), **Change word** (advances immediately and stops any
-  speech), and **Details** (opens that word's detail screen). Tapping the word
-  itself opens the same detail screen.
+  switches then trim what remains. Content is vertically balanced through the
+  available card instead of leaving one large dead area. Horizontal resizing
+  can reach the launcher's full width.
+- The actions are **Read aloud** (device TTS using the app's speech rate, pitch
+  and voice) and **Change word** (a shuffle icon: advances immediately and stops
+  any speech). The speaker stays beside the word/IPA; the compact card keeps the
+  shuffle action right-aligned on the word row, while the large card keeps both
+  actions in the header. Tapping the word or card opens that word's detail
+  screen, so there is no redundant Details icon.
 - Long-press the widget → **Remove** to delete it. Multiple instances share one
   scope and interval but each keeps its own word position.
 
@@ -420,8 +425,8 @@ the app pushes; the widget itself makes no network calls.
 ### How it is wired
 
 - `src/widget/widgetSnapshot.ts` builds the snapshot purely from the word bank
-  (scope resolution, eligibility filtering, primary sense/example selection,
-  deterministic shuffle and a display cap) and reports
+  (scope resolution, eligibility filtering, primary plus extra definition and
+  example selection, deterministic shuffle and a display cap) and reports
   `available` / `unavailableReason` (`server-mode`, `not-configured`, `no-words`,
   `cleared`).
 - `src/widget/widgetSync.ts` reads the mode **first**: server mode returns

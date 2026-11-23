@@ -29,6 +29,8 @@ data class WidgetWordData(
   val ipa: String?,
   val partOfSpeech: String?,
   val definition: String,
+  /** Further definitions (primary sense first), shown by the large tier only. */
+  val extraDefinitions: List<String> = emptyList(),
   val example: String?,
   val topicId: Long,
   val topicTitle: String,
@@ -166,6 +168,25 @@ object WordWidgetSnapshotParser {
     return number.toFloat()
   }
 
+  /** A non-blank string list for `key`, dropping malformed/blank entries. */
+  private fun parseStringList(json: JSONObject, key: String): List<String> {
+    val array = json.optJSONArray(key) ?: return emptyList()
+    val values = mutableListOf<String>()
+    for (index in 0 until array.length()) {
+      val value = array.opt(index)
+      if (value is String) {
+        val trimmed = value.trim()
+        if (trimmed.isNotEmpty()) {
+          values.add(trimmed)
+          if (values.size >= WordWidgetConstants.EXTRA_DEFINITION_MAX) {
+            break
+          }
+        }
+      }
+    }
+    return values
+  }
+
   /**
    * Parse the shuffled deck defensively: entries without a positive id or a
    * non-blank word are dropped, and every optional field falls back to null
@@ -191,6 +212,7 @@ object WordWidgetSnapshotParser {
           ipa = optionalString(entry, "ipa"),
           partOfSpeech = optionalString(entry, "partOfSpeech"),
           definition = optionalString(entry, "definition") ?: "",
+          extraDefinitions = parseStringList(entry, "extraDefinitions"),
           example = optionalString(entry, "example"),
           topicId = (entry.opt("topicId") as? Number)?.toLong() ?: 0L,
           topicTitle = optionalString(entry, "topicTitle") ?: "",

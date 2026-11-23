@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Soft highlight behind a text button when the wallpaper is dark and the
+  dynamic widget text is light (WordWidgetPalette.LIGHT_TEXT). A translucent
+  black chip lifts the button off the wallpaper without hiding it.
+-->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="@color/widget_ripple">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#59000000" />
+            <corners android:radius="20dp" />
+        </shape>
+    </item>
+    <item android:id="@android:id/mask">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/widget_text_primary" />
+            <corners android:radius="20dp" />
+        </shape>
+    </item>
+</ripple>

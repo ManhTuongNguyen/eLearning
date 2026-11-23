@@ -97,7 +97,7 @@ class WordWidgetProvider : AppWidgetProvider() {
     // Recompute the tier for this widget only; the full layout degrades
     // gracefully because every field is hidden/shown independently.
     val store = WordWidgetStore.open(context)
-    renderWidget(context, appWidgetManager, store, appWidgetId)
+    renderWidget(context, appWidgetManager, store, appWidgetId, newOptions)
   }
 
   // --- Rendering ------------------------------------------------------------
@@ -115,6 +115,7 @@ class WordWidgetProvider : AppWidgetProvider() {
     manager: AppWidgetManager,
     store: WordWidgetStore,
     appWidgetId: Int,
+    options: Bundle? = null,
   ) {
     try {
       val snapshot = store.snapshot()
@@ -131,7 +132,8 @@ class WordWidgetProvider : AppWidgetProvider() {
         store.setCursor(appWidgetId, index)
         store.setLastWordId(appWidgetId, words[index].id)
       }
-      val tier = WordWidgetRenderer.pickTier(manager.getAppWidgetOptions(appWidgetId))
+      val tier =
+        WordWidgetRenderer.pickTier(options ?: manager.getAppWidgetOptions(appWidgetId))
       manager.updateAppWidget(
         appWidgetId,
         WordWidgetRenderer.render(context, appWidgetId, snapshot, tier, index),

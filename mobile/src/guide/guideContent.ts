@@ -492,15 +492,17 @@ export const guideEntries: Record<GuideId, GuideEntry> = {
     summary: 'One word from your bank on your home screen, sized to the space you give it.',
     intro:
       'Add the eLearning widget from your launcher and it shows one word from the word bank, rotating on the ' +
-      'schedule you choose. The card adapts to its size: a small widget shows the word and its pronunciation, a ' +
-      'medium one adds the part of speech and definition, and a large one shows the full card with an example and ' +
-      'the topic. It is Android-only and, in serverless mode, works entirely offline — it renders the words ' +
-      'already on your device and makes no network calls.',
+      'schedule you choose. The card adapts to its size: compact widgets put the word, its ' +
+      'pronunciation and both actions on one row, with a definition underneath on wider cards; larger cards show the full ' +
+      'reading card with further definitions and an example; a two-column card skips the example, and ' +
+      'only the largest four-column card adds the topic. It is Android-only and, in ' +
+      'serverless mode, works entirely offline — it renders the words already on your device and makes no network ' +
+      'calls.',
     steps: [
       'Long-press an empty spot on your home screen, choose Widgets, find eLearning and drag the word widget onto the screen.',
-      'Drag its handles to resize: small keeps the word and IPA, medium adds the part of speech and definition, large adds an example and the topic. Shrinking again hides the extra fields without a blank card.',
-      "Tap the speaker to hear the current word, the circular arrow to show the next word, or the arrow to open that word's detail screen.",
-      'Tap the word itself to open its detail screen — Details does the same.',
+      'Drag its handles to resize: compact cards keep the word, IPA and actions on one row (with a definition on wider cards); larger cards add further definitions and an example; two-column cards skip the example; and only the largest four-column card adds the topic. Shrinking hides the extra fields without a blank card.',
+      'Tap the speaker to hear the current word, or the shuffle button to move to the next word.',
+      "Tap the word or card to open that word's detail screen.",
       'Open Settings from the widget to choose the words (Collected words, one topic, or all topics) and how often to change (15 minutes, 30 minutes, 1 hour, 3 hours or Manual only).',
       'Long-press the widget and drag it to Remove to delete it.',
     ],
@@ -522,6 +524,7 @@ export const guideEntries: Record<GuideId, GuideEntry> = {
       'Android only for now.',
     ],
     mode: 'serverless',
+    modeNote: 'This serverless-only feature runs entirely on this device.',
     tryIt: { label: 'Open widget settings', route: 'WordWidgetSettings' },
   },
 

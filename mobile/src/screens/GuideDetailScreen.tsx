@@ -186,9 +186,10 @@ function ModeNotice({
     <View style={styles.modeNotice} testID={`guide-mode-notice-${entry.id}`}>
       <Text style={styles.modeNoticeBadge}>{guideModeBadge(entry.mode)}</Text>
       <Text style={styles.modeNoticeText}>
-        {entry.mode === 'serverless'
-          ? 'This feature runs on this device with your own API key — add it in Settings first.'
-          : 'This feature needs the backend connection of server mode.'}
+        {entry.modeNote ??
+          (entry.mode === 'serverless'
+            ? 'This feature runs on this device with your own API key — add it in Settings first.'
+            : 'This feature needs the backend connection of server mode.')}
       </Text>
     </View>
   );

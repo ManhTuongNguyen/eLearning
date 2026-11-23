@@ -649,7 +649,8 @@ and no database reads after the snapshot is stored.
 builds the snapshot from the word bank: it resolves the scope (Collected words
 default, one topic, or all topics, falling back to Collected words when the
 chosen topic was deleted), filters to eligible words, picks one primary
-sense/definition and one example, shuffles deterministically, applies the
+definition, up to two additional definitions and one example, shuffles
+deterministically, applies the
 display cap and reports `available` plus an `unavailableReason`
 (`server-mode`, `not-configured`, `no-words`, `cleared`). `src/widget/widgetSync.ts`
 reads the application mode **first**: in server mode it returns
@@ -678,6 +679,17 @@ one-shot speech using the app's rate/pitch/voice, and `WordWidgetLaunch`
 (encodes the deep links into `MainActivity`). The provider is deliberately not
 exported; a corrupt or missing snapshot renders the empty/unavailable state
 instead of crashing the host.
+
+The renderer derives one tier from the reported dp size (`tierForSize`): ≤ 2
+rows is the compact card — word, IPA, speaker and shuffle on one row
+(2x1/2x2 use `word_widget_small.xml`), with part of speech on 4x1 and the
+definition on 3x1/4x1 (`word_widget_compact.xml`); 3+ rows is the large card
+(`word_widget_large.xml`) with up to two further definitions and the example; a
+two-column large card omits the example because there is no horizontal room; and
+4 columns × 5+ rows adds the topic footer. Missing bounds fall back to the medium
+card (`word_widget.xml`). Content is vertically balanced inside the host bounds
+and the light card uses an off-white surface. The whole card opens Word detail,
+so no duplicate Details icon is rendered.
 
 ---
 

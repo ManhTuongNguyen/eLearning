@@ -107,6 +107,15 @@ describe('Guide detail', () => {
     });
   });
 
+  it('does not ask the widget guide for an API key', async () => {
+    await renderDetail('wordWidget');
+
+    expect(screen.getByTestId('guide-mode-notice-wordWidget')).toBeTruthy();
+    expect(screen.getByText('Serverless only')).toBeTruthy();
+    expect(screen.getByText(/runs entirely on this device/)).toBeTruthy();
+    expect(screen.queryByText(/add it in Settings first/)).toBeNull();
+  });
+
   it('shows the mode notice only for mode-specific entries', async () => {
     const { unmount } = await renderDetail('wordBank');
     expect(screen.getByTestId('guide-mode-notice-wordBank')).toBeTruthy();

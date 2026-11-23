@@ -26,6 +26,7 @@ import type {
 import {
   WIDGET_DEFINITION_MAX_CHARS,
   WIDGET_EXAMPLE_MAX_CHARS,
+  WIDGET_EXTRA_DEFINITION_MAX,
   WIDGET_IPA_MAX_CHARS,
   WIDGET_MAX_WORDS,
   WIDGET_SNAPSHOT_VERSION,
@@ -185,6 +186,34 @@ function selectIpa(word: WordRecord): string | null {
 }
 
 /**
+ * Up to {@link WIDGET_EXTRA_DEFINITION_MAX} further definitions for the large
+ * tier: the selected definition is skipped, blanks and exact duplicates are
+ * dropped, and the order follows the senses (primary sense first). Returns an
+ * empty array when the word has only the primary definition.
+ */
+function selectExtraDefinitions(
+  senses: readonly WordSense[],
+  selected: SelectedDefinition,
+): string[] {
+  const extras: string[] = [];
+  for (const sense of senses) {
+    for (let index = 0; index < sense.definitions.length; index += 1) {
+      if (sense === selected.sense && index === selected.definitionIndex) {
+        continue;
+      }
+      const definition = definitionText(sense.definitions[index]);
+      if (definition && definition !== selected.definition && !extras.includes(definition)) {
+        extras.push(definition);
+        if (extras.length >= WIDGET_EXTRA_DEFINITION_MAX) {
+          return extras;
+        }
+      }
+    }
+  }
+  return extras;
+}
+
+/**
  * Build one renderable widget word from a stored row. Returns `null` when the
  * row has no usable definition (dataless words cannot be displayed).
  */
@@ -208,6 +237,7 @@ export function buildWidgetWord(word: WordRecord, topicTitle: string): WidgetWor
     ipa: selectIpa(word),
     partOfSpeech: partOfSpeech || null,
     definition: selected.definition,
+    extraDefinitions: selectExtraDefinitions(senses, selected),
     example: selectExample(senses, selected),
     topicId: word.topic_id,
     topicTitle: sanitizeWidgetText(topicTitle, WIDGET_TOPIC_MAX_CHARS),

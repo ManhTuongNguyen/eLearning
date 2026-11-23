@@ -212,6 +212,52 @@ describe('buildWidgetWord', () => {
     expect(result?.senseCount).toBe(2);
   });
 
+  it('collects further definitions for the large tier, skipping the primary', () => {
+    const result = buildWidgetWord(
+      word({
+        id: 30,
+        senses_json: [
+          sense('noun', [
+            { definition: 'primary' },
+            { definition: 'second' },
+            { definition: 'third' },
+          ]),
+          sense('verb', [{ definition: 'from another sense' }]),
+        ],
+      }),
+      '',
+    );
+    expect(result?.definition).toBe('primary');
+    expect(result?.extraDefinitions).toEqual(['second', 'third']);
+  });
+
+  it('drops blank and duplicate extra definitions', () => {
+    const result = buildWidgetWord(
+      word({
+        id: 31,
+        senses_json: [
+          sense('noun', [
+            { definition: 'primary' },
+            { definition: '  ' },
+            { definition: 'primary' },
+            { definition: 'second' },
+          ]),
+          sense('verb', [{ definition: 'second' }, { definition: 'third' }]),
+        ],
+      }),
+      '',
+    );
+    expect(result?.extraDefinitions).toEqual(['second', 'third']);
+  });
+
+  it('has no extra definitions when only the primary exists', () => {
+    const result = buildWidgetWord(
+      word({ id: 32, senses_json: [sense('noun', [{ definition: 'only' }])] }),
+      '',
+    );
+    expect(result?.extraDefinitions).toEqual([]);
+  });
+
   it('counts only sense groups that carry a definition', () => {
     const result = buildWidgetWord(
       word({

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Ripple used by every widget action. The primary action buttons are 48dp; the
-  compact tier is space-constrained and uses smaller targets with the same
-  ripple, so the visual feedback stays consistent across sizes (TASK-WW-011).
+  Ripple used by every widget action. The short tier is space-constrained and
+  uses smaller targets with the same ripple, so visual feedback stays
+  consistent across sizes (TASK-WW-011).
 -->
 <ripple xmlns:android="http://schemas.android.com/apk/res/android"
     android:color="@color/widget_ripple">

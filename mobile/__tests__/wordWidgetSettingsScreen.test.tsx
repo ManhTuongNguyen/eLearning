@@ -87,7 +87,15 @@ function flattenStyle(style: unknown): Record<string, unknown> {
 function word(text: string): NewWord {
   return {
     text,
-    senses_json: [{ partOfSpeech: 'noun', definitions: [{ definition: `the ${text} thing` }] }],
+    senses_json: [
+      {
+        partOfSpeech: 'noun',
+        definitions: [
+          { definition: `the ${text} thing` },
+          { definition: `another meaning of ${text}` },
+        ],
+      },
+    ],
     phonetics_json: ['/wɜːd/'],
   };
 }
@@ -201,6 +209,10 @@ describe('WordWidgetSettingsScreen — preview', () => {
       'the bank thing',
     );
     expect(screen.getByTestId('widget-settings-preview-ipa')).toHaveTextContent('/wɜːd/');
+    expect(screen.getByTestId('widget-settings-preview-extra-definition-0')).toHaveTextContent(
+      /another meaning of bank/,
+    );
+    expect(screen.queryByText('Details')).toBeNull();
     // The whole card is one accessible summary.
     expect(screen.getByTestId('widget-settings-preview-card').props.accessible).toBe(true);
     expect(screen.getByTestId('widget-settings-preview-card').props.accessibilityLabel).toContain(

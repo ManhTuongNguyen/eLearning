@@ -2,14 +2,17 @@
 <resources>
     <!-- Home-screen word widget dark palette (WORD_WIDGET_V1 TASK-WW-004).
          Follows the system dark setting, matching the app's dark tokens.
-         Contrast (TASK-WW-011, WCAG AA): primary/secondary/muted text all meet
-         or exceed 4.5:1 on #1e293b; the accent is about 8:1. -->
-    <color name="widget_background">#1e293b</color>
-    <color name="widget_border">#293548</color>
-    <color name="widget_text_primary">#f9fafb</color>
-    <color name="widget_text_secondary">#cbd5e1</color>
-    <color name="widget_text_muted">#94a3b8</color>
-    <color name="widget_accent">#93c5fd</color>
+         The card surface is transparent and borderless so it floats on the
+         launcher wallpaper. Text is pushed to maximum contrast for that: pure
+         white primary text, near-white secondary/muted text, and an accent that
+         matches the primary text instead of blue. Contrast still depends on
+         the wallpaper (TASK-WW-011 measured the old opaque surfaces). -->
+    <color name="widget_background">@android:color/transparent</color>
+    <color name="widget_border">@android:color/transparent</color>
+    <color name="widget_text_primary">#ffffff</color>
+    <color name="widget_text_secondary">#f9fafb</color>
+    <color name="widget_text_muted">#e5e7eb</color>
+    <color name="widget_accent">#ffffff</color>
     <color name="widget_accent_soft">#263a5a</color>
     <color name="widget_ripple">#333b82f6</color>
     <color name="widget_divider">#293548</color>

@@ -70,6 +70,12 @@ export interface GuideEntry {
   intro: string;
   /** Application mode the feature requires; absent when it works everywhere. */
   mode?: GuideModeRequirement;
+  /**
+   * Copy for the mode notice. Defaults to the mode's standard sentence; set it
+   * for a feature whose mode requirement has nothing to do with the AI
+   * provider key.
+   */
+  modeNote?: string;
   /** Numbered "how to use it" steps, in order. */
   steps: string[];
   /** Lead-in sentence above the AI-request rows. */

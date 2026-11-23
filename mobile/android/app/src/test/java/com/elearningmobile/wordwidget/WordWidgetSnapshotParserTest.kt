@@ -148,6 +148,7 @@ class WordWidgetSnapshotParserTest {
               "ipa": "/ˌserənˈdɪpəti/",
               "partOfSpeech": "noun",
               "definition": "A happy accident.",
+              "extraDefinitions": ["Good luck in making discoveries.", "An aptitude for discovery."],
               "example": "Finding it was pure serendipity.",
               "topicId": 3,
               "topicTitle": "Advanced",
@@ -166,6 +167,7 @@ class WordWidgetSnapshotParserTest {
           ipa = "/ˌserənˈdɪpəti/",
           partOfSpeech = "noun",
           definition = "A happy accident.",
+          extraDefinitions = listOf("Good luck in making discoveries.", "An aptitude for discovery."),
           example = "Finding it was pure serendipity.",
           topicId = 3,
           topicTitle = "Advanced",
@@ -200,7 +202,31 @@ class WordWidgetSnapshotParserTest {
     assertEquals("kept", parsed.words.single().text)
     assertNull(parsed.words.single().ipa)
     assertEquals("", parsed.words.single().definition)
+    assertEquals(emptyList<String>(), parsed.words.single().extraDefinitions)
     assertEquals(0, parsed.words.single().senseCount)
+  }
+
+  @Test
+  fun `drops non-string and blank extra definitions`() {
+    val parsed =
+      WordWidgetSnapshotParser.parse(
+        """
+        {
+          "version": 1,
+          "available": true,
+          "words": [
+            {
+              "id": 9,
+              "text": "word",
+              "definition": "primary",
+              "extraDefinitions": ["", "  ", 5, null, "kept", "also kept", "capped"]
+            }
+          ]
+        }
+        """.trimIndent()
+      )!!
+
+    assertEquals(listOf("kept", "also kept"), parsed.words.single().extraDefinitions)
   }
 
   @Test

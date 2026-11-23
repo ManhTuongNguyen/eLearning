@@ -56,6 +56,7 @@ function snapshot(): WidgetSnapshot {
         ipa: '/ˈtrævəl/',
         partOfSpeech: 'verb',
         definition: 'make a journey',
+        extraDefinitions: ['go from one place to another'],
         example: 'They travel often.',
         topicId: 1,
         topicTitle: 'Collected words',

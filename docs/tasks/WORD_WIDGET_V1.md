@@ -4,10 +4,10 @@
 
 This document is a focused **feature task list**. It adds an Android home-screen
 widget that shows one word from the learner's word bank with its IPA, and shows
-more or less detail depending on the widget's size on the home screen — small
-widgets show only the word and IPA, large widgets show the full card (part of
-speech, definition, example and topic). It also adds a **Read aloud** (TTS)
-action, a **Details** action that opens the word's detail screen, and a rotation
+more or less detail depending on the widget's size on the home screen — compact
+widgets show the word, IPA and actions, while large widgets show the full
+card (part of speech, multiple definitions, example and topic). It also adds
+**Read aloud** (TTS), a shuffle action, card-to-detail navigation, and rotation
 that changes the word on a timer and whenever the phone is unlocked.
 
 The widget is a **native Android App Widget**. React Native cannot render a
@@ -85,22 +85,25 @@ the amount of detail to its size on the home screen:
 - its IPA when the dictionary provided one,
 - its part of speech (as a small label on the definition line),
 - its first definition,
+- up to two further definitions on a large card,
 - the topic it came from,
 - a first example sentence when one exists.
 
 The widget is **size-adaptive**: the detail it shows follows the widget's size on
-the home screen — a **small** widget shows only the word and its IPA, a
-**medium** widget adds the part of speech and the definition, and a **large**
-widget shows the full card (definition, example and topic). See §2.6 for the
-size tiers. The content switches remain available and default to on, so a field
-can still be hidden on a large widget.
+the home screen — a **compact** widget (≤ 2 rows) puts the word, IPA, part of
+speech and actions on one row, with the definition on 3x1/4x1 only, a **large**
+widget (3+ rows) shows the full card (further definitions and example), the
+two-column 2x4 card omits the example, and only a four-column card with five or
+more rows adds the Change topic footer. See §2.6 for the size tiers. The content switches
+remain available and default to on, so a field can still be hidden on a large
+widget.
 
 The learner can:
 
 - tap **Read aloud** to hear the word through the device TTS engine,
 - tap **Change word** to advance to another random word immediately,
-- tap **Details** (or the word itself) to open that word's **Word detail**
-  screen directly in the app,
+- tap the word/card to open that word's **Word detail** screen directly in the
+  app,
 - open the **widget settings** from the widget,
 - choose which words the widget draws from — **Collected words by default**,
   one specific topic, or all topics,
@@ -124,12 +127,13 @@ Settings
               └── Preview card
 
 Home screen widget
-  ├── small  (2x1 / 2x2): word + IPA
-  ├── medium (3x2 / 4x2): word + IPA + part of speech + definition
-  ├── large  (3x3 and up): word + IPA + POS + definition + example + topic
+  ├── compact (≤ 2 rows: 2x1 / 2x2 / 3x1 / 3x2 / 4x1 / 4x2): one row with word + IPA + POS (4x1) + speaker + shuffle, then the definition on 3x1/4x1
+  ├── large   (3+ rows): full reading card + further definitions + example
+  ├── large, narrow (2 columns, 4+ rows): the large card without the example
+  ├── full    (4 columns, 5+ rows): large card + topic footer
   ├── Read aloud (device TTS, no app launch)
-  ├── Change word (advance to another random word)
-  ├── Details (or tap word) → Word detail
+  ├── Shuffle / Change word (advance to another random word)
+  ├── tap word/card → Word detail
   └── topic label / settings icon → widget settings
 
 Phone locked and unlocked
@@ -154,10 +158,10 @@ for this task list.
 | Available modes | **Serverless only.** In server mode the widget shows an unavailable state. |
 | Word eligibility | Only words with `data_status='complete'`, `suspended=0`, and at least one dictionary definition. Dataless words cannot be displayed. |
 | Word source | Selectable: **Collected words** (default), **a single topic**, or **All topics** (all topics mixed). In every case, all eligible words in that source, **not** filtered by review state. |
-| Card content | **Size-adaptive**: small = word + IPA; medium = + part of speech + definition; large = full card (+ example + topic). No AI calls are made for the widget. |
-| Widget sizes | Resizable with three tiers by home-screen size: compact (2x1/2x2), medium (3x2/4x2), large (3x3 and up). Content is capped by the tier. |
+| Card content | **Size-adaptive**: compact (≤ 2 rows) = word + IPA + actions (+ definition); large (3+ rows) = full card (+ further definitions + example); the two-column 2x4 card = large without the example; full (4 columns, 5+ rows) adds the topic footer. No AI calls are made for the widget. |
+| Widget sizes | Resizable with one rule: compact at ≤ 2 rows (2x1/2x2/3x1/3x2/4x1/4x2), large at 3+ rows, the two-column 2x4 card without the example (2x5 shows it), and full with the topic footer at 4 columns and 5+ rows. Unknown bounds fall back to Medium. |
 | Content switches | Advanced trims layered on top of the size tiers (definition, part of speech, example); all default to **on**. |
-| Details action | A dedicated **Details** button (and tapping the word) opens that word's Word detail screen directly in the app. |
+| Details action | Tapping the word or card opens that word's Word detail screen directly; there is no redundant Details icon. |
 | Change word | An explicit **Change word** action advances to another random word (never the current one when more than one exists), in addition to the timer and unlock rotation. |
 | TTS | Device TTS only, using the app's saved voice/rate/pitch. Reads **only the word**; no definition/example narration. |
 | Rotation | Shuffled deck; the widget advances through it. Periodic refresh default **30 minutes**; unlock refresh default **on**. |
@@ -167,17 +171,20 @@ for this task list.
 | Topic changes | Settings in the app, reachable with **one tap from the widget** (the topic footer opens the scope section). No native in-widget picker in V1. |
 | Snapshot storage | App-private `SharedPreferences`, written by a small native module. No new database table. |
 | Snapshot refresh | On app start/foreground, after word mutations, after settings changes, after a mode change, and after clearing local data. |
-| Deep links | Widget word/Details → Word detail; widget topic/settings → the dedicated React Native settings screen. |
+| Deep links | Widget word/card → Word detail; widget topic/settings → the dedicated React Native settings screen. |
 | Language | English only, consistent with the word bank. |
 
 ### 1.5 Suggested extras (in scope unless marked future)
 
 These are low-cost additions that make the widget feel finished:
 
-- **Change word**, **Read aloud** and **Details** actions directly on the widget.
-- **Size-adaptive content**: a small widget stays to the word and IPA, while a
-  large widget shows the full card (definition, example and topic). The content
-  switches remain as optional trims.
+- **Change word** (shuffle) and **Read aloud** actions directly on the widget;
+  the card itself opens Word detail.
+- **Size-adaptive content**: a compact widget keeps the word, IPA and actions on
+  one row (plus the definition on 3x1/4x1), while a large widget adds further
+  definitions and an example; the two-column 2x4 card skips the example, and
+  only the largest card adds the
+  topic. The content switches remain as optional trims.
 - **Empty and unavailable states** that link to the Word bank or Settings.
 - **Preview card** in the widget settings so the learner sees the result before
   adding the widget.
@@ -226,6 +233,8 @@ export interface WidgetWord {
   partOfSpeech: string | null;
   /** First definition of the selected sense (already shortened). */
   definition: string;
+  /** Up to two further definitions, carried for the large tier. */
+  extraDefinitions: string[];
   /** First available example (already shortened), or null. */
   example: string | null;
   topicId: number;
@@ -288,15 +297,20 @@ Constants (single named values, not ranges):
 | `WIDGET_UNLOCK_DEDUPE_SECONDS` | `5` | Ignore duplicate unlock broadcasts. |
 | `WIDGET_MAX_WORDS` | `300` | Snapshot display cap. |
 | `WIDGET_DEFINITION_MAX_CHARS` | `180` | Definition truncation. |
+| `WIDGET_EXTRA_DEFINITION_MAX` | `2` | Further definitions carried for the large tier. |
 | `WIDGET_EXAMPLE_MAX_CHARS` | `160` | Example truncation. |
 | `WIDGET_IPA_MAX_CHARS` | `40` | IPA truncation. |
 | `WIDGET_TOPIC_MAX_CHARS` | `40` | Topic label truncation. |
 | `WIDGET_MAX_SNAPSHOT_BYTES` | `524288` | Reject a runaway snapshot (512 KiB). |
 | `WIDGET_TIER_CELL_DP` | `70` | Home-screen cell size used to derive the size tier. |
 | `WIDGET_TIER_GUTTER_DP` | `30` | Constant in the cell formula `cells = (dp + 30) / 70`. |
-| `WIDGET_TIER_COMPACT_MAX_COLS` | `2` | ≤ 2 columns (or ≤ 1 row) = compact tier. |
-| `WIDGET_TIER_LARGE_MIN_COLS` | `3` | The large tier needs ≥ 3 columns **and** ≥ 3 rows. |
-| `WIDGET_TIER_LARGE_MIN_ROWS` | `3` | See above. |
+| `WIDGET_TIER_MIN_COLS` | `2` | Narrowest supported span; also the floor in `columns()`. |
+| `WIDGET_TIER_COMPACT_MAX_ROWS` | `2` | One- and two-row cards use the compact card. |
+| `WIDGET_TIER_FULL_MIN_COLS` | `4` | The full card needs four columns **and** five rows. |
+| `WIDGET_TIER_FULL_MIN_ROWS` | `5` | See above. |
+| `WIDGET_TIER_NARROW_MAX_COLS` | `2` | Narrow cards at four rows use the large layout without the example. |
+| `WIDGET_TIER_NARROW_LARGE_MIN_ROWS` | `4` | See above. |
+| `WIDGET_TIER_NARROW_LARGE_MAX_ROWS` | `4` | A 2x5 card has room for the example, so it uses the regular large card. |
 
 Snapshot rules:
 
@@ -321,6 +335,8 @@ Pure module (no storage, no clock, no network, no React):
   - returns `null` when the word has no usable definition;
   - picks the **first sense group with at least one non-empty definition**;
   - the definition is that group's first definition;
+  - up to two further non-blank, non-duplicate definitions are carried for the
+    large tier, in sense/definition order;
   - the example is the first non-empty `example` in that definition, then the
     next definitions of the same sense, then other senses (first match wins);
   - IPA is the first non-empty `phonetics_json` entry;
@@ -452,17 +468,24 @@ Native storage contract (`SharedPreferences` file `word_widget`):
 - `WordWidgetTtsService` — owns the Android `TextToSpeech` instance.
 - `WordWidgetLaunch` — one-shot pending navigation request for `MainActivity`.
 - Resource files:
-  - `res/layout/word_widget_small.xml` (compact tier, 2x1 / 2x2: word + IPA +
-    action row; used when the widget is small),
-  - `res/layout/word_widget.xml` (medium **and** large tiers: contains every
-    field — word, IPA, POS, definition, example, topic — and the renderer shows
-    or hides each field per tier and per content switch),
+  - `res/layout/word_widget_small.xml` (2x1 / 2x2: word + IPA + speaker and a
+    right-aligned shuffle action; no definition view),
+  - `res/layout/word_widget_compact.xml` (3x1 / 4x1: word, IPA, speaker and
+    shuffle on one row, then the definition; 4x1 also shows the part of speech),
+  - `res/layout/word_widget_large.xml` (large, 2x4 and full: the reading card
+    with further definitions and the example; the 2x4 card hides the example and
+    the full card adds the topic footer),
+  - `res/layout/word_widget.xml` (Medium fallback when the launcher reports no
+    bounds; contains every field, and the renderer shows or hides each field per
+    tier and per content switch),
   - `res/xml/word_widget_info.xml` (`updatePeriodMillis=0`, resizable on both
     axes, `widgetCategory="home_screen"`, `minWidth=110dp`/`minHeight=40dp` and
-    matching `minResizeWidth`/`minResizeHeight` so the compact 2x1 tier is
-    reachable, `previewLayout`),
+    matching `minResizeWidth`/`minResizeHeight` so the 2x1 tier is reachable,
+    `maxResizeHeight=240dp` (four rows by the renderer's cell formula), no
+    horizontal maximum so four-column launchers can reach full width, and
+    `previewLayout`),
   - `res/drawable/widget_background.xml`, `res/drawable/widget_button_ripple.xml`,
-    action icons for speaker/change/details/settings (vector by default, PNG
+    action icons for speaker/shuffle/settings (vector by default, PNG
     fallback if a launcher cannot render vectors in RemoteViews),
   - `res/values/colors.xml` + `res/values-night/colors.xml` (light/dark widget
     palette matching the app's tokens),
@@ -480,11 +503,12 @@ RemoteViews constraints:
 - Buttons use a ripple background and have a minimum touch target close to
   48dp; content descriptions are set explicitly from Kotlin.
 - Definitions use `maxLines` + `ellipsize="end"`. IPA is hidden when empty. The
-  example uses `maxLines` + `ellipsize="end"` and is hidden below the large
-  tier, when its setting is off, or when no example exists. POS is hidden below
-  the medium tier or when its setting is off.
-- The word is the largest text. Both the word and the **Details** button open
-  Word detail; the Details button is the explicit affordance.
+  example uses `maxLines` + `ellipsize="end"` and is shown only on the Large and
+  Full cards, when its setting is on and an example exists; the two-column 2x4
+  card and the compact cards omit it. POS is shown on 4x1 and every large card,
+  and hidden on 2x1/2x2/3x1 or when its setting is off.
+- The word is the largest text. Tapping the word or card opens Word detail; no
+  separate Details icon is rendered.
 - The topic footer is a button that opens widget settings.
 - No `android:configure` activity is used in V1: adding the widget starts with
   the saved/default settings (Collected words), and the learner configures it
@@ -496,37 +520,48 @@ RemoteViews constraints:
 
 Android does not let a widget rebuild its layout dynamically, but it does report
 the current size in dp and fires `onAppWidgetOptionsChanged` when the learner
-resizes it. The renderer converts the reported size into a tier and decides what
-to show. A field is shown only when **both** the tier allows it and its content
-switch (if any) is on.
-
-`WordWidgetRenderer.pickTier(options)`:
+resizes it. The renderer converts the reported size into a tier with one rule,
+`WordWidgetRenderer.tierForSize(widthDp, heightDp)`, and decides what to show. A
+field is shown only when **both** the tier allows it and its content switch (if
+any) is on.
 
 | Tier | Home-screen size | Rule | Content |
 | --- | --- | --- | --- |
-| Compact | 2x1, 2x2 | ≤ 2 columns or ≤ 1 row | word + IPA + action row |
-| Medium | 3x2, 4x2 | ≥ 3 columns and 2 rows | + part of speech + definition |
-| Large | 3x3 and up | ≥ 3 columns and ≥ 3 rows | + example (if enabled) + topic (+N meanings) |
+| Compact (`TWO_BY_ONE` / `THREE_BY_ONE` / `FOUR_BY_ONE`) | 2x1, 2x2, 3x1, 3x2, 4x1, 4x2 | ≤ 2 rows, split by width | one row with word + IPA + speaker (+ part of speech on 4x1) + shuffle, then the definition on 3x1/4x1 |
+| Large | 3+ rows, except the two-column four-row and full cases | rows ≥ 3 | large card: further definitions + example, no topic footer |
+| Large narrow (`LARGE_TALL`) | 2x4 | 2 columns and exactly 4 rows | the large card **without** the example |
+| Full | 4x5 and up | 4 columns and ≥ 5 rows | the full card plus the Change topic footer |
+| Medium (fallback) | unknown bounds | width or height missing | the medium reading card |
 
 - `cells(dp) = round((dp + WIDGET_TIER_GUTTER_DP) / WIDGET_TIER_CELL_DP)`.
-- Read `OPTION_APPWIDGET_MIN_WIDTH` / `OPTION_APPWIDGET_MIN_HEIGHT` from
-  `AppWidgetManager.getAppWidgetOptions(appWidgetId)`.
+- Read `OPTION_APPWIDGET_MIN_WIDTH` and the larger of
+  `OPTION_APPWIDGET_MIN_HEIGHT` / `OPTION_APPWIDGET_MAX_HEIGHT` from
+  `AppWidgetManager.getAppWidgetOptions(appWidgetId)`. The minimum height can
+  be the landscape bound and must not collapse a multi-row card to the compact
+  card.
 - When the options are missing (an older launcher or a first render), default to
   **Medium** so the widget is never blank and is not stuck at the smallest tier.
-- `word_widget_small.xml` is used for Compact; `word_widget.xml` is used for
-  Medium and Large with per-field visibility (`setViewVisibility`), so no third
-  layout is needed.
-- The action row (Read aloud / Change word / Details) is present in every tier,
-  because it is the primary interaction.
-- Large is the "full data" tier: by default it shows the definition, the first
-  example and the topic, subject to the content switches (which default to on).
+- Layouts: `word_widget_small.xml` for `TWO_BY_ONE` (2x1/2x2),
+  `word_widget_compact.xml` for `THREE_BY_ONE`/`FOUR_BY_ONE` (3x1/4x1),
+  `word_widget_large.xml` for Large, the 2x4 card and Full, and
+  `word_widget.xml` for the Medium fallback. Every layout is driven by
+  per-field visibility (`setViewVisibility`).
+- Read aloud and Change word are present in every tier. Speak stays beside the
+  word/IPA; Shuffle is right-aligned below the compact definition and joins
+  Speak in the large header.
+- The example is shown only on Large and Full. The two-column 2x4 card omits it
+  because four rows leave no room for a sentence; 2x5 has the room and shows it.
+- Large and Full show the primary definition, up to two further definitions and
+  the first example, subject to the content switches (which default to on).
 
-Tier precedence:
+Tier precedence (evaluated in this order):
 
-1. Compact always shows only the word and its IPA (the essential information).
-2. Medium shows word + IPA + part of speech + definition, and no example or
-   topic.
-3. Large shows everything, minus any field the learner disabled in settings.
+1. Compact (≤ 2 rows): word, IPA, part of speech on 4x1 only, and one
+   definition on 3x1/4x1 only.
+2. Full (4 columns, ≥ 5 rows): the large card plus the topic footer.
+3. Large narrow (2 columns, exactly 4 rows): the large card without the example.
+4. Large (everything else with 3+ rows, including 2x5): the large card with the
+   example and without the topic footer.
 
 ## 2.7 Rotation model
 
@@ -636,7 +671,7 @@ transaction succeeds, so a failed wipe never leaves the widget with stale data.
 Because the app does not currently configure React Navigation linking, use a
 one-shot native request instead of a URL scheme:
 
-- Widget word/Details button: `PendingIntent.getActivity` targets `MainActivity`
+- Widget word/card tap: an explicit provider `PendingIntent` opens `MainActivity`
   with `EXTRA_WIDGET_WORD_ID`.
 - Widget settings/topic button: `EXTRA_WIDGET_OPEN_SETTINGS`.
 - `MainActivity.onCreate` and `onNewIntent` (the activity is `singleTask`) store
@@ -661,8 +696,8 @@ designing the screen, and use `ScreenTitleBar`.**
 - Serverless-only guard: in server mode show the same notice pattern as the word
   bank screens and do not read local data.
 - Sections:
-  1. **Preview** — a preview of the full (large) card (word, IPA, POS,
-     definition, example, topic, Read aloud/Change word/Details affordances)
+  1. **Preview** — a preview of the full (large) card (word, IPA, POS, primary
+     and further definitions, example, topic, Read aloud/Shuffle affordances)
      using the first word from the current scope, with a note that a smaller
      widget on the home screen shows fewer fields. Empty state when there are no
      eligible words, with a link to `WordTopics`.
@@ -685,16 +720,16 @@ designing the screen, and use `ScreenTitleBar`.**
   6. **Content** — optional trims: switches for definition, part of speech and
      example, **all on by default**. The word and IPA are always shown when
      available, and the widget's size on the home screen decides how much of the
-     rest fits (small = word + IPA, medium = + part of speech + definition,
-     large = the full card). The **Details** action is always present on the
-     widget.
+     rest fits (compact = word + IPA + actions, large = the full
+     card, the 2x4 card = the full card without the example). Tapping the
+     word/card opens detail; there is no duplicate Details action.
   7. **Voice** — a row linking to `TTSSettings`, with the note "The widget uses
      your Text to speech settings".
   8. **Status** — a footer showing the last snapshot time and the number of
      eligible words.
   9. **How much shows** — a short informational note (not a control) explaining
-     that the widget automatically shows more as it is made bigger: small = word
-     + IPA, medium = + definition, large = full card.
+     that the widget automatically shows more as it is made bigger: compact =
+     word + IPA + actions (+ definition on 3x1/4x1), large = full card.
 - All settings apply immediately (save + sync + toast). No separate Apply button.
 - testIDs: `widget-settings-preview`, `widget-settings-add`, `widget-settings-scope`,
   `widget-settings-scope-topic`, `widget-settings-topic-picker`,
@@ -751,8 +786,7 @@ mobile/android/app/src/main/res/xml/word_widget_info.xml
 mobile/android/app/src/main/res/drawable/widget_background.xml
 mobile/android/app/src/main/res/drawable/widget_button_ripple.xml
 mobile/android/app/src/main/res/drawable/ic_widget_speaker.xml
-mobile/android/app/src/main/res/drawable/ic_widget_change.xml
-mobile/android/app/src/main/res/drawable/ic_widget_details.xml
+mobile/android/app/src/main/res/drawable/ic_widget_shuffle.xml
 mobile/android/app/src/main/res/drawable/ic_widget_settings.xml
 mobile/android/app/src/main/res/values/colors.xml
 mobile/android/app/src/main/res/values-night/colors.xml
@@ -837,8 +871,10 @@ All widget copy is English. Never log word text, snapshot content or user data.
 
 ## Rule 11 — Content follows the widget size
 
-The widget shows more as it gets bigger: word + IPA when compact, plus part of
-speech and definition at medium, and the full card at large. The size tier is
+The widget shows more as it gets bigger: compact cards (≤ 2 rows) put the word,
+IPA and actions on one row (the definition follows on 3x1/4x1), large cards (3+ rows)
+show the full reading card, the two-column 2x4 card omits the example, and only a
+four-column card with five or more rows adds the topic footer. The size tier is
 the primary content control; the content switches can only hide a field, never
 add one the tier does not allow. Recompute the tier on every render and on
 `onAppWidgetOptionsChanged`.
@@ -1016,18 +1052,20 @@ states and accessibility are part of the design work.**
   combination renders them blank, fall back to small PNG assets or text
   actions. Verify the chosen assets on a device.
 - Create `WordWidgetRenderer.kt`:
-  - implements `pickTier(options)` per §2.6 ("Size tiers") and renders the
-    content for the widget's current size;
-  - compact tier renders word + IPA + the action row only;
-  - medium tier adds part of speech and definition;
-  - large tier adds the example and topic (the full card);
+  - implements `pickTier(options)` / `tierForSize(width, height)` per §2.6
+    ("Size tiers") and renders the content for the widget's current size;
+  - compact tier (≤ 2 rows) puts word + IPA + speaker + shuffle on one row
+    (+ part of speech on 4x1), with the definition on 3x1/4x1;
+  - large tier (3+ rows) adds further definitions and the example;
+  - the two-column 2x4 card renders the large card without the example, and the
+    full card (4 columns, ≥ 5 rows) adds the topic footer;
   - respects both the tier and the content switches (a field shows only when the
     tier allows it **and** its switch is on), hides empty fields, and truncates
     to the layout's `maxLines`/`ellipsize`;
   - renders the empty state (`no-words`/`cleared`/missing snapshot), the
     server-mode state and the not-configured state;
-  - wires `ACTION_CHANGE_WORD`, `ACTION_REFRESH`, `ACTION_OPEN_WORD` (word tap and the
-    **Details** button), `ACTION_OPEN_SETTINGS` and `ACTION_SPEAK`
+  - wires `ACTION_CHANGE_WORD`, `ACTION_REFRESH`, `ACTION_OPEN_WORD` (word/card
+    tap), `ACTION_OPEN_SETTINGS` and `ACTION_SPEAK`
     PendingIntents with unique request codes and immutable flags;
   - sets content descriptions for every button and the word.
 - Create `WordWidgetProvider.kt` and `WordWidgetStore` cursor logic per §2.7:
@@ -1037,9 +1075,11 @@ states and accessibility are part of the design work.**
   - a new snapshot keeps the current word when it still exists.
 - Register the provider receiver in `AndroidManifest.xml` with
   `android.appwidget.action.APPWIDGET_UPDATE` and the widget metadata.
-- Use `word_widget_small.xml` for the compact tier and `word_widget.xml` for the
-  medium and large tiers, switching fields with `setViewVisibility`; the full
-  layout must degrade gracefully while being resized.
+- Use `word_widget_small.xml` for 2x1/2x2, `word_widget_compact.xml` for
+  3x1/4x1, `word_widget_large.xml` for the large/narrow/full cards, and
+  `word_widget.xml` for the Medium fallback, switching fields with
+  `setViewVisibility`; the full layout must degrade gracefully while being
+  resized.
 - Handle `onAppWidgetOptionsChanged` by recomputing the tier and re-rendering
   that widget only.
 - The widget must survive a null snapshot, a malformed snapshot and an unknown
@@ -1050,14 +1090,15 @@ states and accessibility are part of the design work.**
 
 - The widget appears in the launcher's widget picker with a preview.
 - With a seeded snapshot, a **large** widget shows the full card (word, IPA,
-  POS, definition, example, topic); a **medium** widget shows word, IPA, POS and
-  definition; a **compact** widget shows word and IPA. Fields with no data are
-  hidden instead of leaving blank gaps.
+  POS, multiple definitions, example, topic); a **medium** widget shows word,
+  actions, IPA, POS and definition; a **short** widget shows word, IPA, one
+  definition and both actions. Fields with no data are hidden instead of
+  leaving blank gaps.
 - Resizing a widget from small to large (and back) changes the amount of detail
   without leaving a blank widget or a crash; the action row stays reachable in
   every tier.
-- The **Details** action and the word itself open Word detail for the displayed
-  word.
+- The word/card opens Word detail for the displayed word; no duplicate Details
+  icon is shown.
 - **Change word** advances to a different deck word (never the current one when
   more than one exists) and wraps; refresh re-renders; the
   currently displayed word survives an app sync when it still exists.
@@ -1067,7 +1108,7 @@ states and accessibility are part of the design work.**
   way to open Settings.
 - Dark mode and a large system font scale remain readable; no text overlaps.
 - TalkBack reads the word, the definition summary and each button label.
-- The provider can be resized without a crash; the compact layout is used at the
+- The provider can be resized without a crash; the short layout is used at the
   smallest size.
 - Gradle builds and the JVM unit tests pass; manual verification on a device or
   emulator includes adding, resizing and removing the widget.
@@ -1310,8 +1351,8 @@ Depends on: TASK-WW-004, TASK-WW-008.
   - `word id` → navigate to `WordDetail: { wordId }`;
   - a missing/deleted word → show a short toast and navigate to `WordTopics`;
   - settings → navigate to `WordWidgetSettings`.
-- Wire the widget renderer's word, **Details** button, topic footer and settings
-  button to the corresponding PendingIntents.
+- Wire the widget renderer's word/card tap, topic footer and settings button to
+  the corresponding PendingIntents.
 - Implement `requestPinWordWidget` in the Settings screen flow (already stubbed
   in TASK-WW-003) and show the unsupported-platform instructions.
 - Ensure a launch request is consumed once; a second app foreground must not
@@ -1321,8 +1362,8 @@ Depends on: TASK-WW-004, TASK-WW-008.
 
 ### Acceptance criteria
 
-- Tapping the widget word or the **Details** button opens Word detail for that
-  exact word, from a cold start and from an already-running app.
+- Tapping the widget word/card opens Word detail for that exact word, from a cold
+  start and from an already-running app.
 - Tapping the topic/settings control opens the widget settings screen.
 - A word deleted between snapshot and tap lands on the word topic list with a
   readable message instead of a crash or a blank screen.
@@ -1393,12 +1434,12 @@ pass.**
 
 ### Requirements
 
-- Review the compact, medium and large tiers; make sure no text overlaps at any
-  size and the action row (speaker / change / details / settings) remains
+- Review the compact, large, 2x4 and full cards; make sure no text
+  overlaps at any size and the actions (speaker / shuffle / settings) remain
   reachable.
-- Verify the size-adaptive content: a 2x1/2x2 widget is word + IPA only, a
-  3x2/4x2 widget adds part of speech and definition, and a 3x3+ widget shows the
-  full card (definition, example, topic).
+- Verify the size-adaptive content: ≤ 2 rows uses the compact card, 3+ rows the
+  large card with the example, the two-column 2x4 card the large card without
+  the example, and 4 columns × 5+ rows the full card with the topic footer.
 - Verify light/dark resources and a large font scale.
 - Add a speaking indicator if cheap to implement (a short "Speaking…" label
   updated by the TTS service); otherwise document the decision and keep the
@@ -1415,7 +1456,7 @@ pass.**
 
 ### Acceptance criteria
 
-- All three tiers are legible in light and dark mode and at 1.3x font scale
+- Every tier is legible in light and dark mode and at 1.3x font scale
   without clipping the primary action, and each tier shows the documented
   fields.
 - Every empty/unavailable state has exactly one obvious next action.
@@ -1494,12 +1535,18 @@ words* plus two empty custom topics. The provider is intentionally
 `android:exported="false"`, so the matrix is driven by tapping the widget and
 by the app's launch intents rather than by `adb shell am broadcast`.
 
+> This matrix records the original release candidate and predates the later
+> layout refinement (short-tier definition, shuffle icon, removed Details icon,
+> 3x4 large threshold and height cap). Its observations remain historical; the
+> refined layout is covered by the updated renderer/snapshot tests and follow-up
+> device screenshots.
+
 | # | Check | Result | Notes |
 | - | ----- | ------ | ----- |
 | 1 | Add from the launcher picker; preview renders | PASS | Launcher preview shows the word card, not a blank rectangle. |
 | 2 | Size-adaptive content; resize up/down | PARTIAL | 2x1 shows word + IPA; 4x2 adds POS + definition and drops example/topic; resizing back re-renders with no blank/crash. The **large** RemoteViews tier was not reachable on this launcher (see limitation 1); the large card is confirmed in the in-app preview and by unit tests. |
 | 3 | Read aloud (one utterance); Change word stops speech | PASS | Tap sends `ACTION_SPEAK`; the transparent TTS activity binds `com.google.android.tts`, acquires audio focus for ~0.3 s, then releases. Change word invokes the stop path. |
-| 4 | Details and the word itself open that word | PASS | Both opened the detail screen for the displayed word (`learn`). |
+| 4 | Details and the word itself open that word | PASS | Both controls in the original candidate opened the displayed word (`learn`); the refined card retains the word/card tap and removes the duplicate icon. |
 | 5 | Repeated Change word shows different words, no crash/repeat | PASS | `project -> research -> seperate -> information -> group -> learn`, each tap a new word. |
 | 6 | 15 min and Manual; refresh applies immediately | PARTIAL | Selecting 15 min then Manual persists to the native snapshot (`minutes=15`, then `minutes=0`) and re-renders the widget at once; Manual leaves Change word as the only advance. See limitation 2 for the `adb` refresh. |
 | 7 | Lock/unlock with unlock refresh on/off | NOT CONFIRMED | The headless AVD has no keyguard; `ACTION_USER_PRESENT` was delivered to the system but the app's stored `last_advance_at` did not move. The pure rule is unit-tested (`WordWidgetRotationTest`) and the receiver is registered/enabled. See limitation 3. |
@@ -1550,9 +1597,10 @@ Depends on: TASK-WW-012.
 
 - Add `wordWidget` to `GUIDE_IDS` (`guide/types.ts`), `guideEntries` and the
   Practice/Word bank section of `guideSections` (`guideContent.ts`).
-- The entry explains the size-adaptive card (small = word + IPA, medium = +
-  part of speech + definition, large = full card with example and topic), the
-  Details action, Collected-words default, topic/all scope,
+- The entry explains the size-adaptive card (compact = word + IPA + actions,
+  large = further definitions + example, 2x4 = no
+  example, full = topic footer), card-to-detail navigation, Collected-words
+  default, topic/all scope,
   15/30/60/180/Manual rotation, unlock refresh, TTS using app speech settings,
   offline/serverless-only behavior, and how to add, resize and remove the
   widget. Include a `tryIt` deep link to `WordWidgetSettings`
@@ -1595,11 +1643,12 @@ Depends on: TASK-WW-012.
 4. **Multiple widgets:** one shared scope/interval for all instances; each
    instance keeps its own word cursor.
 5. **Defaults:** 30-minute rotation, unlock refresh on, 15-minute minimum.
-6. **Content:** size-adaptive — a small widget shows the word and IPA, a medium
-   widget adds part of speech and definition, and a large widget shows the full
-   card (example and topic). The content switches default to on and can hide a
-   field even on a large widget; a **Details** button opens Word detail
-   directly.
+6. **Content:** size-adaptive — compact cards (≤ 2 rows) put the word, IPA and
+   actions on one row (with the definition on 3x1/4x1); large cards (3+ rows) add further
+   definitions and an example; the two-column 2x4 card omits the example; and a
+   four-column card with five or more rows adds the topic footer. The content
+   switches default to on and can hide a field even on a large widget. Tapping
+   the word/card opens Word detail directly.
 7. **TTS scope:** Read aloud speaks **only the word**. No definition/example
    narration.
 8. **Word source:** the source is selectable — **Collected words** (default),
@@ -1627,16 +1676,18 @@ stay out of V1.
 The feature is complete when a learner can:
 
 1. Add the eLearning word widget to the Android home screen and see a word from
-   **Collected words** by default. The widget shows the word and IPA when small
-   (2x1/2x2), adds part of speech and definition at medium size (3x2/4x2), and
-   shows the full card — definition, example and topic — at large size (3x3+).
+   **Collected words** by default. The widget shows the word, IPA and actions on
+   one row when compact (≤ 2 rows, with the definition on 3x1/4x1), the full
+   reading card when large (3+ rows), the same card without the example on the
+   two-column 2x4 card (2x5 shows it), and the topic footer at 4 columns × 5+
+   rows.
 2. Change the source to any word-bank topic or all topics, choose a rotation
    period and toggle unlock refresh, from the app's widget settings.
 3. Tap **Read aloud** and hear the current word with the app's saved TTS
    voice/rate/pitch, without opening the app.
 4. Tap **Change word** to move to another random word immediately, and see it change on the timer
    and after unlocking the phone.
-5. Tap **Details** (or the word) to open that word's detail screen directly.
+5. Tap the word/card to open that word's detail screen directly.
 6. See a clear empty state before there are words and a clear server-mode state
    when the word bank is unavailable.
 7. Keep the widget working after the app is killed and after a reboot, with no

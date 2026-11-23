@@ -30,6 +30,8 @@ export interface WidgetWord {
   partOfSpeech: string | null;
   /** First definition of the selected sense (already shortened). */
   definition: string;
+  /** Further definitions, primary sense first, for the large tier only. */
+  extraDefinitions: string[];
   /** First available example (already shortened), or null. */
   example: string | null;
   topicId: number;
@@ -117,6 +119,9 @@ export const WIDGET_MAX_WORDS = 300;
 /** Definition truncation length. */
 export const WIDGET_DEFINITION_MAX_CHARS = 180;
 
+/** Additional definitions carried for the large tier. */
+export const WIDGET_EXTRA_DEFINITION_MAX = 2;
+
 /** Example truncation length. */
 export const WIDGET_EXAMPLE_MAX_CHARS = 160;
 
@@ -135,11 +140,21 @@ export const WIDGET_TIER_CELL_DP = 70;
 /** Constant in the cell formula `cells = (dp + 30) / 70`. */
 export const WIDGET_TIER_GUTTER_DP = 30;
 
-/** ≤ 2 columns (or ≤ 1 row) = compact tier. */
-export const WIDGET_TIER_COMPACT_MAX_COLS = 2;
+/** Two columns is the narrowest span the widget accepts. */
+export const WIDGET_TIER_MIN_COLS = 2;
 
-/** The large tier needs ≥ 3 columns **and** ≥ 3 rows. */
-export const WIDGET_TIER_LARGE_MIN_COLS = 3;
+/** One-row and two-row cards share the compact card (word, IPA, actions). */
+export const WIDGET_TIER_COMPACT_MAX_ROWS = 2;
 
-/** See {@link WIDGET_TIER_LARGE_MIN_COLS}. */
-export const WIDGET_TIER_LARGE_MIN_ROWS = 3;
+/** The full card (large card plus topic footer) needs four columns and five rows. */
+export const WIDGET_TIER_FULL_MIN_COLS = 4;
+export const WIDGET_TIER_FULL_MIN_ROWS = 5;
+
+/**
+ * Narrow cards (two columns) at four rows use the large layout without the
+ * example: there is no vertical room for a sentence beside the definition.
+ * A 2x5 card has the room, so it shows the example.
+ */
+export const WIDGET_TIER_NARROW_MAX_COLS = 2;
+export const WIDGET_TIER_NARROW_LARGE_MIN_ROWS = 4;
+export const WIDGET_TIER_NARROW_LARGE_MAX_ROWS = 4;

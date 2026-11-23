@@ -14,7 +14,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ScrollView } from 'react-native';
 import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
-
+import { Icon } from '../components/Icon';
 import {
   SCREEN_GUTTER,
   SCREEN_TOP_SPACING,
@@ -146,7 +146,6 @@ export function createStyles(c: ThemeColors) {
     },
     scroll: {
       gap: 22,
-      paddingBottom: 40,
     },
     centered: {
       flex: 1,
@@ -201,7 +200,13 @@ export function createStyles(c: ThemeColors) {
       gap: 8,
       alignSelf: 'stretch',
     },
+    previewHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+    },
     previewWord: {
+      flex: 1,
       fontSize: 30,
       fontWeight: '700',
       color: c.textPrimary,
@@ -213,8 +218,9 @@ export function createStyles(c: ThemeColors) {
     },
     previewPosRow: {
       flexDirection: 'row',
+      alignItems: 'center',
       flexWrap: 'wrap',
-      gap: 6,
+      gap: 8,
     },
     previewChip: {
       alignSelf: 'flex-start',
@@ -232,6 +238,11 @@ export function createStyles(c: ThemeColors) {
     previewDefinition: {
       fontSize: 15,
       lineHeight: 21,
+      color: c.textSecondary,
+    },
+    previewExtraDefinition: {
+      fontSize: 14,
+      lineHeight: 20,
       color: c.textSecondary,
     },
     previewExample: {
@@ -259,22 +270,17 @@ export function createStyles(c: ThemeColors) {
       fontWeight: '600',
       color: c.textMuted,
     },
-    previewActions: {
+    previewIconActions: {
       flexDirection: 'row',
-      gap: 6,
-      flexWrap: 'wrap',
+      gap: 4,
     },
-    previewAction: {
-      borderRadius: 999,
-      borderWidth: 1,
-      borderColor: c.border,
-      paddingHorizontal: 9,
-      paddingVertical: 4,
-    },
-    previewActionText: {
-      fontSize: 11,
-      fontWeight: '600',
-      color: c.textSecondary,
+    previewIconAction: {
+      width: 40,
+      height: 40,
+      borderRadius: 12,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: c.accentSoft,
     },
     emptyCard: {
       borderWidth: 1,
@@ -581,16 +587,18 @@ function firstPreviewWord(snapshot: WidgetSnapshot | null): WidgetWord | null {
 }
 
 /** Accessible one-sentence summary of the preview card. */
-function previewAccessibilityLabel(word: WidgetWord): string {
+function previewAccessibilityLabel(word: WidgetWord, settings: WidgetSettings): string {
   const parts = [`Widget preview. ${word.text}`];
   if (word.ipa) {
     parts.push(word.ipa);
   }
-  if (word.partOfSpeech) {
+  if (settings.showPartOfSpeech && word.partOfSpeech) {
     parts.push(word.partOfSpeech);
   }
-  parts.push(word.definition);
-  if (word.example) {
+  if (settings.showDefinition) {
+    parts.push(word.definition, ...word.extraDefinitions);
+  }
+  if (settings.showExample && word.example) {
     parts.push(`Example: ${word.example}`);
   }
   parts.push(`Topic: ${word.topicTitle}.`);
@@ -883,25 +891,45 @@ export function WordWidgetSettingsScreen({ navigation, route }: WordWidgetSettin
           {previewWord ? (
             <View
               accessible
-              accessibilityLabel={previewAccessibilityLabel(previewWord)}
+              accessibilityLabel={previewAccessibilityLabel(previewWord, settings)}
               style={styles.previewCard}
               testID="widget-settings-preview-card">
-              <Text style={styles.previewWord}>{previewWord.text}</Text>
-              {previewWord.ipa ? (
-                <Text style={styles.previewIpa} testID="widget-settings-preview-ipa">
-                  {previewWord.ipa}
+              <View style={styles.previewHeader}>
+                <Text numberOfLines={1} style={styles.previewWord}>
+                  {previewWord.text}
                 </Text>
-              ) : null}
-              {settings.showPartOfSpeech && previewWord.partOfSpeech ? (
-                <View style={styles.previewPosRow}>
-                  <View style={styles.previewChip}>
-                    <Text style={styles.previewChipText}>{previewWord.partOfSpeech}</Text>
+                <View
+                  accessibilityElementsHidden
+                  importantForAccessibility="no-hide-descendants"
+                  style={styles.previewIconActions}>
+                  <View style={styles.previewIconAction}>
+                    <Icon
+                      name="speaker"
+                      size={20}
+                      color={colors.textSecondary}
+                      testID="widget-settings-preview-speak-icon"
+                    />
                   </View>
-                  {previewWord.senseCount > 1 ? (
+                  <View style={styles.previewIconAction}>
+                    <Icon
+                      name="shuffle"
+                      size={20}
+                      color={colors.textSecondary}
+                      testID="widget-settings-preview-shuffle-icon"
+                    />
+                  </View>
+                </View>
+              </View>
+              {previewWord.ipa || (settings.showPartOfSpeech && previewWord.partOfSpeech) ? (
+                <View style={styles.previewPosRow}>
+                  {previewWord.ipa ? (
+                    <Text style={styles.previewIpa} testID="widget-settings-preview-ipa">
+                      {previewWord.ipa}
+                    </Text>
+                  ) : null}
+                  {settings.showPartOfSpeech && previewWord.partOfSpeech ? (
                     <View style={styles.previewChip}>
-                      <Text style={styles.previewChipText}>
-                        +{previewWord.senseCount - 1} meanings
-                      </Text>
+                      <Text style={styles.previewChipText}>{previewWord.partOfSpeech}</Text>
                     </View>
                   ) : null}
                 </View>
@@ -911,6 +939,16 @@ export function WordWidgetSettingsScreen({ navigation, route }: WordWidgetSettin
                   {previewWord.definition}
                 </Text>
               ) : null}
+              {settings.showDefinition
+                ? previewWord.extraDefinitions.map((definition, index) => (
+                    <Text
+                      key={definition}
+                      style={styles.previewExtraDefinition}
+                      testID={`widget-settings-preview-extra-definition-${index}`}>
+                      • {definition}
+                    </Text>
+                  ))
+                : null}
               {settings.showExample && previewWord.example ? (
                 <Text style={styles.previewExample} testID="widget-settings-preview-example">
                   “{previewWord.example}”
@@ -921,17 +959,13 @@ export function WordWidgetSettingsScreen({ navigation, route }: WordWidgetSettin
                 <Text style={styles.previewTopic} numberOfLines={1}>
                   Topic · {previewWord.topicTitle || 'Collected words'}
                 </Text>
-                <View style={styles.previewActions}>
-                  <View style={styles.previewAction}>
-                    <Text style={styles.previewActionText}>Read aloud</Text>
+                {previewWord.senseCount > 1 ? (
+                  <View style={styles.previewChip}>
+                    <Text style={styles.previewChipText}>
+                      +{previewWord.senseCount - 1} meanings
+                    </Text>
                   </View>
-                  <View style={styles.previewAction}>
-                    <Text style={styles.previewActionText}>Change word</Text>
-                  </View>
-                  <View style={styles.previewAction}>
-                    <Text style={styles.previewActionText}>Details</Text>
-                  </View>
-                </View>
+                ) : null}
               </View>
             </View>
           ) : (
@@ -951,7 +985,7 @@ export function WordWidgetSettingsScreen({ navigation, route }: WordWidgetSettin
             </View>
           )}
           <Text style={styles.note}>
-            This is the large card. A smaller widget on your home screen shows fewer fields.
+            This is the large card. Shorter widgets keep the same actions but show fewer fields.
           </Text>
         </View>
 
@@ -1181,8 +1215,8 @@ export function WordWidgetSettingsScreen({ navigation, route }: WordWidgetSettin
             </View>
           </View>
           <Text style={styles.note}>
-            The word and its pronunciation are always shown. The Details action is always on the
-            widget.
+            The word and its pronunciation are always shown. Tap the word or card to open its
+            details; no separate Details button is needed.
           </Text>
         </View>
 
@@ -1209,8 +1243,9 @@ export function WordWidgetSettingsScreen({ navigation, route }: WordWidgetSettin
         <View style={styles.section}>
           <Text style={styles.sectionLabel}>How much shows</Text>
           <Text style={styles.note} testID="widget-settings-size-note">
-            The widget automatically shows more as you make it bigger: small shows the word and
-            pronunciation, medium adds the definition, and large shows the full card.
+            The widget adapts by height: 2×1 and 2×2 show the word, pronunciation and one
+            definition; taller 2-column cards place the actions beside the word; 3×4 and larger
+            cards add more definitions, an example and the topic.
           </Text>
         </View>
 

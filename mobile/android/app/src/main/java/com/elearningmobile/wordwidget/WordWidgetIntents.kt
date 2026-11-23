@@ -13,7 +13,7 @@ object WordWidgetIntents {
   /** Widget instance id attached to every broadcast. */
   const val EXTRA_APPWIDGET_ID = "com.elearningmobile.wordwidget.EXTRA_APPWIDGET_ID"
 
-  /** Word id for the Details/word tap deep link. */
+  /** Word id for the word/card tap deep link. */
   const val EXTRA_WORD_ID = "com.elearningmobile.wordwidget.EXTRA_WORD_ID"
 
   /** Word text for the speaker action. */
