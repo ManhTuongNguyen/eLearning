@@ -2,7 +2,9 @@ package com.elearningmobile.wordwidget
 
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
+import android.content.Intent
 import android.os.Build
+import android.provider.Settings
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
@@ -60,11 +62,9 @@ class WordWidgetModule(reactContext: ReactApplicationContext) :
       store.writeSnapshot(snapshotJson, nowIso())
       store.writeSpeech(snapshot.speech)
       WordWidgetScheduler.refreshNow(reactApplicationContext)
-      if (snapshot.available) {
-        WordWidgetScheduler.schedule(reactApplicationContext, snapshot.refresh.minutes)
-      } else {
-        WordWidgetScheduler.cancel(reactApplicationContext)
-      }
+      // Arms the rotation alarm and the unlock catch-up ping, or cancels both
+      // when the snapshot is unavailable.
+      WordWidgetScheduler.rescheduleFromSnapshot(reactApplicationContext)
       promise.resolve(syncResult(true, bytes))
     } catch (_: Throwable) {
       promise.resolve(syncResult(false, byteLength(snapshotJson), REASON_INVALID))
@@ -122,6 +122,23 @@ class WordWidgetModule(reactContext: ReactApplicationContext) :
       promise.resolve(manager.requestPinAppWidget(provider, null, null))
     } catch (_: Throwable) {
       // No provider yet, or the launcher does not support pinning.
+      promise.resolve(false)
+    }
+  }
+
+  /**
+   * Open the system Accessibility settings so the opt-in unlock helper
+   * (`WordWidgetUnlockService`) can be switched on without hunting through
+   * Settings. Resolves false when the device has no such screen.
+   */
+  @ReactMethod
+  fun openAccessibilitySettings(promise: Promise) {
+    try {
+      val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      reactApplicationContext.startActivity(intent)
+      promise.resolve(true)
+    } catch (_: Throwable) {
       promise.resolve(false)
     }
   }

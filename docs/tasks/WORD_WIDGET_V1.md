@@ -574,10 +574,26 @@ Tier precedence (evaluated in this order):
 - **Periodic**: `AlarmManager.setInexactRepeating(ELAPSED_REALTIME, ...)` with the
   setting interval (15/30/60/180 minutes). Inexact is deliberate: no
   `SCHEDULE_EXACT_ALARM` permission, no wake locks, and Doze may delay it.
-- **Unlock**: a manifest receiver on `ACTION_USER_PRESENT` advances the word when
-  `refreshOnUnlock` is on and the last advance was more than
-  `WIDGET_UNLOCK_DEDUPE_SECONDS` ago. This also catches up the word after a long
-  Doze period.
+- **Unlock**: advances the word when `refreshOnUnlock` is on and the last
+  advance was more than `WIDGET_UNLOCK_DEDUPE_SECONDS` ago. `ACTION_USER_PRESENT`
+  is not an implicit-broadcast exception on Android 8+, so a manifest filter only
+  works on API 24–25; delivery therefore comes from three sources, all funnelled
+  through `WordWidgetUnlock.advanceOnUnlock` so only one advance wins:
+  1. the runtime `ACTION_USER_PRESENT` registration in `MainApplication`
+     (instant, while the app process lives);
+  2. the opt-in `WordWidgetUnlockService` accessibility service, which the
+     system binds and rebinds itself, so an unlock is still seen after the app
+     process was killed (no window content is read: it only maps window state
+     changes to `KeyguardManager.isKeyguardLocked`);
+  3. a 15-minute inexact wake-up ping (`ACTION_UNLOCK_CATCH_UP`) that measures
+     deep-sleep time between observations and advances once when the phone was
+     asleep, which is the no-permission fallback when the service is off.
+
+  The accessibility service is the only way to react to the unlock moment with
+  the app closed and without a persistent notification, so it is opt-in in
+  Settings → Accessibility (the in-app guide's widget page opens that screen
+  through `WordWidgetModule.openAccessibilitySettings`); while enabled it keeps
+  the app process resident.
 - **Boot / app update**: `BOOT_COMPLETED` and `MY_PACKAGE_REPLACED` reschedule the
   alarm and re-render.
 - **Manual**: the widget's Change word/refresh action advances immediately.

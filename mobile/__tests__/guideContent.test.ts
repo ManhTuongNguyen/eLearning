@@ -54,6 +54,10 @@ describe('guide content', () => {
         }
       }
 
+      if (entry.systemLink) {
+        expectNonBlank(entry.systemLink.label, `systemLink.label (${entry.id})`);
+      }
+
       for (const tip of entry.promptTips) {
         expectNonBlank(tip, `promptTip (${entry.id})`);
       }
@@ -74,6 +78,15 @@ describe('guide content', () => {
       // test; the type system already restricts it to parameterless routes.
       expect(typeof tryIt?.route).toBe('string');
     }
+  });
+
+  it('offers a one-tap Accessibility settings link on the widget guide only', () => {
+    expect(guideEntries.wordWidget.systemLink).toEqual({
+      label: 'Open Accessibility settings',
+      target: 'accessibilitySettings',
+    });
+    const linked = Object.values(guideEntries).filter(entry => entry.systemLink);
+    expect(linked.map(entry => entry.id)).toEqual(['wordWidget']);
   });
 
   it('badges mode-specific entries with stable copy', () => {

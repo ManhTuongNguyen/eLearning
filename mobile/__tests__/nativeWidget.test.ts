@@ -9,6 +9,7 @@ import {
   clearNativeWidgetSnapshot,
   consumeWidgetLaunchRequest,
   isWordWidgetAvailable,
+  openAccessibilitySettings,
   refreshNativeWidget,
   requestPinWordWidget,
   syncNativeSpeechPreferences,
@@ -23,6 +24,7 @@ type NativeMock = {
   refresh: jest.Mock;
   syncSpeechPreferences: jest.Mock;
   requestPinWidget: jest.Mock;
+  openAccessibilitySettings: jest.Mock;
   consumeLaunchRequest: jest.Mock;
 };
 
@@ -33,6 +35,7 @@ function nativeMock(overrides: Partial<NativeMock> = {}): NativeMock {
     refresh: jest.fn(async () => undefined),
     syncSpeechPreferences: jest.fn(async () => undefined),
     requestPinWidget: jest.fn(async () => true),
+    openAccessibilitySettings: jest.fn(async () => true),
     consumeLaunchRequest: jest.fn(async () => null),
     ...overrides,
   };
@@ -87,6 +90,7 @@ describe('native widget seam without the native module', () => {
     await expect(refreshNativeWidget()).resolves.toBeUndefined();
     await expect(syncNativeSpeechPreferences(DEFAULT_SPEECH_PREFERENCES)).resolves.toBeUndefined();
     await expect(requestPinWordWidget()).resolves.toBe(false);
+    await expect(openAccessibilitySettings()).resolves.toBe(false);
     await expect(consumeWidgetLaunchRequest()).resolves.toBeNull();
   });
 });
@@ -201,6 +205,22 @@ describe('native widget commands', () => {
       }),
     );
     await expect(requestPinWordWidget()).resolves.toBe(false);
+  });
+
+  it('opens the system Accessibility settings and reports the result', async () => {
+    const mock = nativeMock();
+    installNative(mock);
+    await expect(openAccessibilitySettings()).resolves.toBe(true);
+    expect(mock.openAccessibilitySettings).toHaveBeenCalledTimes(1);
+
+    installNative(
+      nativeMock({
+        openAccessibilitySettings: jest.fn(async () => {
+          throw new Error('no settings screen');
+        }),
+      }),
+    );
+    await expect(openAccessibilitySettings()).resolves.toBe(false);
   });
 
   it('normalizes a word launch request', async () => {

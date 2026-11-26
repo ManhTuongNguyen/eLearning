@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Unlock helper (WORD_WIDGET_V1 TASK-WW-005).
+
+  Window state changes are used only as a cheap trigger to re-read
+  KeyguardManager.isKeyguardLocked: no window content is inspected, no
+  gestures are handled, nothing is logged. The service exists because
+  ACTION_USER_PRESENT never reaches an app whose process is dead.
+-->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagDefault"
+    android:canRetrieveWindowContent="false"
+    android:description="@string/widget_unlock_service_description"
+    android:notificationTimeout="100"
+    android:summary="@string/widget_unlock_service_label" />

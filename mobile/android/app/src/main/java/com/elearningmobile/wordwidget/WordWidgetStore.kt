@@ -23,6 +23,14 @@ class WordWidgetStore(private val preferences: SharedPreferences) {
     const val KEY_SNAPSHOT_JSON = "snapshot_json"
     const val KEY_SNAPSHOT_UPDATED_AT = "snapshot_updated_at"
     const val KEY_LAST_ADVANCE_AT = "last_advance_at"
+
+  /**
+   * Clock observation used to detect a deep-sleep gap. `elapsedRealtime` and
+   * `uptimeMillis` are stored together; their growth difference is the suspend
+   * time the widget missed while its process was dead.
+   */
+  const val KEY_OBSERVED_ELAPSED = "observed_elapsed"
+  const val KEY_OBSERVED_UPTIME = "observed_uptime"
     const val KEY_SPEECH_JSON = "speech_json"
     const val KEY_PENDING_LAUNCH_JSON = "pending_launch_json"
 
@@ -73,7 +81,13 @@ class WordWidgetStore(private val preferences: SharedPreferences) {
    */
   fun clearSnapshot() {
     val editor =
-      preferences.edit().remove(KEY_SNAPSHOT_JSON).remove(KEY_SNAPSHOT_UPDATED_AT)
+      preferences
+        .edit()
+        .remove(KEY_SNAPSHOT_JSON)
+        .remove(KEY_SNAPSHOT_UPDATED_AT)
+        .remove(KEY_LAST_ADVANCE_AT)
+        .remove(KEY_OBSERVED_ELAPSED)
+        .remove(KEY_OBSERVED_UPTIME)
     for (key in preferences.all.keys) {
       if (key.startsWith(CURSOR_PREFIX) || key.startsWith(LAST_WORD_PREFIX)) {
         editor.remove(key)
@@ -137,6 +151,27 @@ class WordWidgetStore(private val preferences: SharedPreferences) {
   /** Record the last rotation advance for unlock dedupe. */
   fun setLastAdvanceAt(at: Long) {
     preferences.edit().putLong(KEY_LAST_ADVANCE_AT, at).apply()
+  }
+
+  /**
+   * Last clock observation (elapsedRealtime/uptimeMillis); both 0 when the
+   * widget has never run. Used to detect sleep the widget was not alive for.
+   */
+  fun observedClocks(): Pair<Long, Long> =
+    try {
+      preferences.getLong(KEY_OBSERVED_ELAPSED, 0L) to
+        preferences.getLong(KEY_OBSERVED_UPTIME, 0L)
+    } catch (_: ClassCastException) {
+      0L to 0L
+    }
+
+  /** Record the current clock observation after a tick/advance. */
+  fun setObservedClocks(elapsedRealtime: Long, uptimeMillis: Long) {
+    preferences
+      .edit()
+      .putLong(KEY_OBSERVED_ELAPSED, elapsedRealtime)
+      .putLong(KEY_OBSERVED_UPTIME, uptimeMillis)
+      .apply()
   }
 
   // --- Speech preferences ---------------------------------------------------

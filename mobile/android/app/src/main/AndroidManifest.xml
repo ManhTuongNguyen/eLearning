@@ -72,7 +72,9 @@
       </receiver>
       <!-- Unlock refresh and boot/app-update rescheduling (TASK-WW-005). Kept
            non-exported; the platform can still deliver the protected system
-           broadcasts it listens for. -->
+           broadcasts it listens for. The USER_PRESENT filter only works on
+           API 24-25, so unlock normally arrives through the runtime
+           registration in MainApplication plus WordWidgetUnlockService. -->
       <receiver
         android:name=".wordwidget.WordWidgetSystemReceiver"
         android:exported="false">
@@ -82,6 +84,25 @@
             <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
         </intent-filter>
       </receiver>
+      <!-- Opt-in unlock helper (TASK-WW-005). ACTION_USER_PRESENT is not an
+           implicit-broadcast exception on Android 8+, so an app whose process
+           is dead never sees the unlock. The system owns this service's
+           lifecycle and rebinds it by itself, which is the only supported way
+           to react to an unlock with no persistent notification. Exported
+           because the system binds it, and protected by
+           BIND_ACCESSIBILITY_SERVICE so no other app can. -->
+      <service
+        android:name=".wordwidget.WordWidgetUnlockService"
+        android:label="@string/widget_unlock_service_label"
+        android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+        android:exported="true">
+        <intent-filter>
+            <action android:name="android.accessibilityservice.AccessibilityService" />
+        </intent-filter>
+        <meta-data
+            android:name="android.accessibilityservice"
+            android:resource="@xml/word_widget_unlock_service" />
+      </service>
       <!-- One-shot widget speech (TASK-WW-006). No notification and no
            foreground service; the service lives only for one utterance. -->
       <service

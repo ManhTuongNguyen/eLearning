@@ -7,6 +7,7 @@
 import { createNavigationContainerRef, NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { fireEvent, render, screen } from '@testing-library/react-native';
+import { NativeModules } from 'react-native';
 
 import { guideEntries } from '../src/guide/guideContent';
 import type { GuideEntry, GuideId, GuideTryIt } from '../src/guide/types';
@@ -95,6 +96,8 @@ describe('Guide detail', () => {
     expect(screen.getByText('Getting better results')).toBeTruthy();
     expect(screen.getByText('Tips')).toBeTruthy();
     expect(screen.getByTestId('guide-tryit-conversations')).toBeTruthy();
+    // Only entries that declare a device-settings link render that button.
+    expect(screen.queryByTestId('guide-system-conversations')).toBeNull();
   });
 
   it('numbers the usage steps in order', async () => {
@@ -114,6 +117,25 @@ describe('Guide detail', () => {
     expect(screen.getByText('Serverless only')).toBeTruthy();
     expect(screen.getByText(/runs entirely on this device/)).toBeTruthy();
     expect(screen.queryByText(/add it in Settings first/)).toBeNull();
+  });
+
+  it('opens the device Accessibility settings from the widget guide', async () => {
+    const openAccessibilitySettings = jest.fn(async () => true);
+    (NativeModules as Record<string, unknown>).WordWidget = {
+      syncSnapshot: jest.fn(),
+      clearSnapshot: jest.fn(),
+      openAccessibilitySettings,
+    };
+
+    try {
+      await renderDetail('wordWidget');
+
+      expect(screen.getByText('Open Accessibility settings')).toBeTruthy();
+      fireEvent.press(screen.getByTestId('guide-system-wordWidget'));
+      expect(openAccessibilitySettings).toHaveBeenCalledTimes(1);
+    } finally {
+      delete (NativeModules as Record<string, unknown>).WordWidget;
+    }
   });
 
   it('shows the mode notice only for mode-specific entries', async () => {

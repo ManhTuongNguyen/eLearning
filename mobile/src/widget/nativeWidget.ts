@@ -31,6 +31,7 @@ interface NativeWordWidgetModule {
   refresh(): Promise<void>;
   syncSpeechPreferences(speechJson: string): Promise<void>;
   requestPinWidget(): Promise<boolean>;
+  openAccessibilitySettings(): Promise<boolean>;
   consumeLaunchRequest(): Promise<unknown>;
 }
 
@@ -181,6 +182,22 @@ export async function requestPinWordWidget(): Promise<boolean> {
   }
   try {
     return (await native.requestPinWidget()) === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Open the system Accessibility settings, where the opt-in unlock helper is
+ * switched on. False when the module or the settings screen is unavailable.
+ */
+export async function openAccessibilitySettings(): Promise<boolean> {
+  const native = resolveNativeWidget();
+  if (!native || typeof native.openAccessibilitySettings !== 'function') {
+    return false;
+  }
+  try {
+    return (await native.openAccessibilitySettings()) === true;
   } catch {
     return false;
   }

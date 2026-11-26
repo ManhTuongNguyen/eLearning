@@ -92,6 +92,30 @@ class WordWidgetStoreTest {
   }
 
   @Test
+  fun `round-trips the clock observation used for wake catch-up`() {
+    val (store, _) = store()
+
+    assertEquals(0L to 0L, store.observedClocks())
+    store.setObservedClocks(123_456L, 78_900L)
+    assertEquals(123_456L to 78_900L, store.observedClocks())
+  }
+
+  @Test
+  fun `clearSnapshot resets the advance dedupe and the clock observation`() {
+    val (store, prefs) = store()
+    store.writeSnapshot("""{"version":1,"available":true}""", "now")
+    store.setLastAdvanceAt(1_700_000_000_000L)
+    store.setObservedClocks(5_000L, 4_000L)
+
+    store.clearSnapshot()
+
+    assertEquals(0L, store.lastAdvanceAt())
+    assertEquals(0L to 0L, store.observedClocks())
+    assertFalse(prefs.contains(WordWidgetStore.KEY_OBSERVED_ELAPSED))
+    assertFalse(prefs.contains(WordWidgetStore.KEY_OBSERVED_UPTIME))
+  }
+
+  @Test
   fun `round-trips speech preferences including a null voice`() {
     val (store, _) = store()
 

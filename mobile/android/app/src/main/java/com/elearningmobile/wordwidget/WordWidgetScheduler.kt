@@ -28,7 +28,15 @@ object WordWidgetScheduler {
   /** Periodic/unlock rotation action: advances every placed widget. */
   const val ACTION_TICK = "com.elearningmobile.wordwidget.ACTION_TICK"
 
+  /**
+   * Wake-up catch-up ping: the process was dead when the phone was unlocked, so
+   * this advances only when a real deep-sleep gap was measured.
+   */
+  const val ACTION_UNLOCK_CATCH_UP = "com.elearningmobile.wordwidget.ACTION_UNLOCK_CATCH_UP"
+
   private const val ALARM_REQUEST_CODE = 0x5757
+
+  private const val CATCH_UP_REQUEST_CODE = 0x5758
 
   /** ComponentName of the widget provider without a compile-time dependency. */
   fun providerComponent(context: Context): ComponentName =
@@ -85,6 +93,45 @@ object WordWidgetScheduler {
       return
     }
     schedule(context, snapshot.refresh.minutes)
+    scheduleUnlockCatchUp(context, snapshot.refresh.onUnlock)
+  }
+
+  /**
+   * Arm the cheap wake-up ping while unlock refresh is on. A repeating
+   * non-wakeup alarm is delivered when the device next wakes, which is exactly
+   * when a missed unlock needs to be caught up; it never wakes the phone by
+   * itself. Manual-only rotation (`refreshMinutes = 0`) still gets this ping so
+   * "change on unlock" keeps working with the app closed.
+   */
+  fun scheduleUnlockCatchUp(context: Context, enabled: Boolean) {
+    if (!enabled) {
+      cancelUnlockCatchUp(context)
+      return
+    }
+    try {
+      val manager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+      val intervalMillis = WordWidgetConstants.UNLOCK_CATCH_UP_MINUTES * 60_000L
+      val pendingIntent = catchUpPendingIntent(context)
+      manager.cancel(pendingIntent)
+      manager.setInexactRepeating(
+        AlarmManager.ELAPSED_REALTIME,
+        SystemClock.elapsedRealtime() + intervalMillis,
+        intervalMillis,
+        pendingIntent,
+      )
+    } catch (_: Throwable) {
+      // Best effort; the rotation alarm still catches the word up.
+    }
+  }
+
+  /** Disarm the wake-up ping (unlock refresh off, clear, server mode). */
+  fun cancelUnlockCatchUp(context: Context) {
+    try {
+      val manager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+      manager.cancel(catchUpPendingIntent(context))
+    } catch (_: Throwable) {
+      // Cancelling an absent alarm is not an error.
+    }
   }
 
   /**
@@ -112,7 +159,7 @@ object WordWidgetScheduler {
     }
   }
 
-  /** Cancel the periodic rotation alarm (server mode, clear, manual only). */
+  /** Cancel every widget alarm (server mode, clear, manual only). */
   fun cancel(context: Context) {
     try {
       val manager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
@@ -120,6 +167,7 @@ object WordWidgetScheduler {
     } catch (_: Throwable) {
       // Cancelling an absent alarm is not an error.
     }
+    cancelUnlockCatchUp(context)
   }
 
   private fun alarmPendingIntent(context: Context): PendingIntent {
@@ -130,6 +178,19 @@ object WordWidgetScheduler {
     return PendingIntent.getBroadcast(
       context,
       ALARM_REQUEST_CODE,
+      intent,
+      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+  }
+
+  private fun catchUpPendingIntent(context: Context): PendingIntent {
+    val intent =
+      Intent(ACTION_UNLOCK_CATCH_UP).apply {
+        component = providerComponent(context)
+      }
+    return PendingIntent.getBroadcast(
+      context,
+      CATCH_UP_REQUEST_CODE,
       intent,
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )

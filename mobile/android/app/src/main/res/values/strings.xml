@@ -25,4 +25,8 @@
     <string name="widget_preview_ipa">/ˌserənˈdɪpəti/</string>
     <string name="widget_preview_pos">noun</string>
     <string name="widget_preview_definition">The chance occurrence of a happy or beneficial discovery.</string>
+
+    <!-- Opt-in unlock helper (TASK-WW-005). Shown in Settings > Accessibility. -->
+    <string name="widget_unlock_service_label">Home screen word widget</string>
+    <string name="widget_unlock_service_description">Changes the word on your home screen the moment you unlock your phone.</string>
 </resources>

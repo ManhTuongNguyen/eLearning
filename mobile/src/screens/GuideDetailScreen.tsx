@@ -4,7 +4,7 @@
  * no parameters — a deep-link button that opens the real screen. All content
  * comes from guideContent.ts; this file only renders it.
  */
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   SCREEN_TOP_SPACING,
@@ -18,6 +18,7 @@ import type { GuideAiUsage, GuideEntry } from '../guide/types';
 import type { GuideDetailScreenProps } from '../navigation/types';
 import type { ThemeColors } from '../theme/colors';
 import { useTheme } from '../theme/ThemeContext';
+import { openAccessibilitySettings } from '../widget/nativeWidget';
 
 function createStyles(c: ThemeColors) {
   return StyleSheet.create({
@@ -169,6 +170,19 @@ function createStyles(c: ThemeColors) {
       fontWeight: '700',
       color: c.onPrimary,
     },
+    systemLinkButton: {
+      borderWidth: 1,
+      borderColor: c.borderStrong,
+      borderRadius: 12,
+      paddingVertical: 14,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    systemLinkText: {
+      fontSize: 15,
+      fontWeight: '600',
+      color: c.textPrimary,
+    },
   });
 }
 
@@ -232,6 +246,17 @@ export function GuideDetailScreen({ route, navigation }: GuideDetailScreenProps)
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const entry = guideEntries[route.params.guideId];
+
+  // Leave the app for the device-settings screen the guide points at. The
+  // native seam resolves false rather than throwing when the screen or the
+  // bridge is missing, so there is nothing to handle here. Declared before the
+  // missing-entry return so the hook order never changes between renders.
+  const systemLink = entry?.systemLink;
+  const openSystemSettings = useCallback(async () => {
+    if (systemLink?.target === 'accessibilitySettings') {
+      await openAccessibilitySettings();
+    }
+  }, [systemLink]);
 
   if (!entry) {
     return (
@@ -299,6 +324,17 @@ export function GuideDetailScreen({ route, navigation }: GuideDetailScreenProps)
             <Text style={styles.sectionTitle}>Tips</Text>
             <Bullets items={entry.tips} styles={styles} />
           </View>
+        ) : null}
+
+        {systemLink ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={systemLink.label}
+            onPress={openSystemSettings}
+            style={styles.systemLinkButton}
+            testID={`guide-system-${entry.id}`}>
+            <Text style={styles.systemLinkText}>{systemLink.label}</Text>
+          </Pressable>
         ) : null}
 
         {tryIt ? (

@@ -22,6 +22,20 @@ object WordWidgetConstants {
   /** Ignore duplicate unlock broadcasts within this many seconds. */
   const val UNLOCK_DEDUPE_SECONDS = 5
 
+  /**
+   * Deep-sleep gap that proves the phone was locked while this process was not
+   * running. `ACTION_USER_PRESENT` is not an implicit-broadcast exception, so a
+   * dead process never sees the unlock; the next wake-up catches it up instead.
+   */
+  const val WAKE_SUSPEND_MILLIS = 60_000L
+
+  /**
+   * Wake-up catch-up cadence while unlock refresh is on: the Android floor.
+   * The ping only advances after a real sleep, so the configured rotation
+   * interval still governs normal rotation.
+   */
+  const val UNLOCK_CATCH_UP_MINUTES = 15
+
   /** Every supported rotation period; `0` means manual only. */
   val ALLOWED_REFRESH_MINUTES = intArrayOf(0, 15, 30, 60, 180)
 

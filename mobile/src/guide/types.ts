@@ -60,6 +60,18 @@ export interface GuideTryIt {
   route: GuideDeepLinkRoute;
 }
 
+/**
+ * Device-settings screens a guide may open directly. Each target maps to one
+ * native command; a missing native module makes the button a no-op.
+ */
+export type GuideSystemTarget = 'accessibilitySettings';
+
+/** A button that leaves the app for a settings screen the guide tells you about. */
+export interface GuideSystemLink {
+  label: string;
+  target: GuideSystemTarget;
+}
+
 export interface GuideEntry {
   id: GuideId;
   title: string;
@@ -88,6 +100,8 @@ export interface GuideEntry {
   tips: string[];
   /** Deep link to the real screen, when the guide has a parameterless target. */
   tryIt?: GuideTryIt;
+  /** Button that opens a device-settings screen, when the feature needs one. */
+  systemLink?: GuideSystemLink;
 }
 
 /** Hub grouping: the guide hub renders entries section by section. */

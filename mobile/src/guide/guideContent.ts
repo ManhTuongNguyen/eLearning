@@ -497,13 +497,14 @@ export const guideEntries: Record<GuideId, GuideEntry> = {
       'reading card with further definitions and an example; a two-column card skips the example, and ' +
       'only the largest four-column card adds the topic. It is Android-only and, in ' +
       'serverless mode, works entirely offline — it renders the words already on your device and makes no network ' +
-      'calls.',
+      'calls. With Change on unlock switched on it also shows a fresh word whenever you unlock the phone.',
     steps: [
       'Long-press an empty spot on your home screen, choose Widgets, find eLearning and drag the word widget onto the screen.',
       'Drag its handles to resize: compact cards keep the word, IPA and actions on one row (with a definition on wider cards); larger cards add further definitions and an example; two-column cards skip the example; and only the largest four-column card adds the topic. Shrinking hides the extra fields without a blank card.',
       'Tap the speaker to hear the current word, or the shuffle button to move to the next word.',
       "Tap the word or card to open that word's detail screen.",
       'Open Settings from the widget to choose the words (Collected words, one topic, or all topics) and how often to change (15 minutes, 30 minutes, 1 hour, 3 hours or Manual only).',
+      'To get a new word on every unlock even after the app is closed, tap Open Accessibility settings at the bottom of this page (or open the phone\'s Settings > Accessibility) and turn on "Home screen word widget" under Installed services. The helper only notices lock and unlock — it never reads anything on screen.',
       'Long-press the widget and drag it to Remove to delete it.',
     ],
     aiIntro: 'The widget is a free, on-device view of the word bank — it never talks to the AI.',
@@ -517,7 +518,8 @@ export const guideEntries: Record<GuideId, GuideEntry> = {
     promptTips: [],
     tips: [
       'Serverless only: in server mode the widget shows a short notice and one button back to the app instead of a word.',
-      'Rotation continues best-effort while the app is closed. Unlock refresh can advance the word when you unlock your phone, and Android may delay the periodic refresh (Doze).',
+      'Rotation continues best-effort while the app is closed, and Android may delay the periodic refresh (Doze). While the app is open, unlocking the phone moves to the next word straight away.',
+      'Unlock has three paths: instantly while the app is running, through the opt-in accessibility helper after the app is swiped away, and a background catch-up about every 15 minutes. Allowing battery background activity does not change this — Android never delivers unlock broadcasts to a closed app.',
       'Read aloud uses your Text-to-speech settings — rate, pitch and voice.',
       'The picker adds one instance; add it again for another one, each keeping its own word position.',
       'No lock-screen widget, no per-widget scope, and the widget never writes practice grades.',
@@ -526,6 +528,7 @@ export const guideEntries: Record<GuideId, GuideEntry> = {
     mode: 'serverless',
     modeNote: 'This serverless-only feature runs entirely on this device.',
     tryIt: { label: 'Open widget settings', route: 'WordWidgetSettings' },
+    systemLink: { label: 'Open Accessibility settings', target: 'accessibilitySettings' },
   },
 
   aiUsage: {

@@ -6,6 +6,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.SystemClock
 
 /**
  * AppWidgetProvider for the home-screen word widget (TASK-WW-004).
@@ -41,6 +42,7 @@ class WordWidgetProvider : AppWidgetProvider() {
         }
       }
       WordWidgetScheduler.ACTION_TICK -> advanceAll(context)
+      WordWidgetScheduler.ACTION_UNLOCK_CATCH_UP -> catchUpOnWake(context)
       WordWidgetScheduler.ACTION_REFRESH -> {
         stopTts(context)
         renderAll(context)
@@ -156,6 +158,7 @@ class WordWidgetProvider : AppWidgetProvider() {
         store.setCursor(appWidgetId, next)
         store.setLastWordId(appWidgetId, words[next].id)
         store.setLastAdvanceAt(System.currentTimeMillis())
+        store.setObservedClocks(SystemClock.elapsedRealtime(), SystemClock.uptimeMillis())
       }
     }
     stopTts(context)
@@ -186,8 +189,52 @@ class WordWidgetProvider : AppWidgetProvider() {
       }
     }
     store.setLastAdvanceAt(System.currentTimeMillis())
+    // We know the device is awake right now; anchor the sleep-gap measurement.
+    store.setObservedClocks(SystemClock.elapsedRealtime(), SystemClock.uptimeMillis())
     stopTts(context)
     ids.forEach { id -> renderWidget(context, manager, store, id) }
+  }
+
+  /**
+   * Catch up an unlock the process was not alive for.
+   *
+   * `ACTION_USER_PRESENT` is not an implicit-broadcast exception on Android 8+,
+   * so a killed process never sees the phone being unlocked. This alarm ping
+   * (see [WordWidgetScheduler.scheduleUnlockCatchUp]) measures how long the
+   * device was in deep sleep since the last observation — deep sleep only
+   * happens with the screen off, i.e. after locking — and advances once. The
+   * observation is consumed either way so one sleep never advances twice.
+   */
+  private fun catchUpOnWake(context: Context) {
+    val manager = AppWidgetManager.getInstance(context) ?: return
+    val ids = manager.getAppWidgetIds(ComponentName(context, WordWidgetProvider::class.java))
+    if (ids.isEmpty()) {
+      return
+    }
+    val store = WordWidgetStore.open(context)
+    val snapshot = store.snapshot() ?: return
+    if (!snapshot.available || !snapshot.refresh.onUnlock) {
+      return
+    }
+    val nowElapsed = SystemClock.elapsedRealtime()
+    val nowUptime = SystemClock.uptimeMillis()
+    val (lastElapsed, lastUptime) = store.observedClocks()
+    val suspended =
+      WordWidgetRotation.suspendedMillis(nowElapsed, nowUptime, lastElapsed, lastUptime)
+    val advance =
+      WordWidgetRotation.shouldAdvanceOnWake(
+        System.currentTimeMillis(),
+        store.lastAdvanceAt(),
+        suspended,
+        true,
+      )
+    store.setObservedClocks(nowElapsed, nowUptime)
+    if (advance) {
+      advanceAll(context)
+    } else {
+      // Nothing to catch up: keep the palette and word current for free.
+      renderAll(context)
+    }
   }
 
   // --- TTS bridge -----------------------------------------------------------

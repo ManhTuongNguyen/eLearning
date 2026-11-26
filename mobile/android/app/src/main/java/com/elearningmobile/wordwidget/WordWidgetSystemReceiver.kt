@@ -1,8 +1,6 @@
 package com.elearningmobile.wordwidget
 
-import android.appwidget.AppWidgetManager
 import android.content.BroadcastReceiver
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -28,6 +26,11 @@ import android.os.Build
  * effort; the periodic alarm and the next app launch remain the fallback when
  * the process was killed. The receiver must be EXPORTED because the broadcast
  * comes from the system, not from this app.
+ *
+ * For an unlock while this process was dead there are two other paths, both
+ * funnelled through [WordWidgetUnlock] so only one advance wins:
+ * [WordWidgetUnlockService] (opt-in accessibility service, system restarts it)
+ * and the wake-up catch-up alarm (see [WordWidgetRotation.shouldAdvanceOnWake]).
  */
 class WordWidgetSystemReceiver : BroadcastReceiver() {
 
@@ -56,40 +59,10 @@ class WordWidgetSystemReceiver : BroadcastReceiver() {
 
   override fun onReceive(context: Context, intent: Intent) {
     when (intent.action) {
-      Intent.ACTION_USER_PRESENT -> advanceOnUnlock(context)
+      // Shared with the unlock accessibility service; deduped by the store.
+      Intent.ACTION_USER_PRESENT -> WordWidgetUnlock.advanceOnUnlock(context)
       Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED ->
         refreshAfterSystemEvent(context)
-    }
-  }
-
-  /** Advance only when enabled and outside the dedupe window. */
-  private fun advanceOnUnlock(context: Context) {
-    try {
-      val store = WordWidgetStore.open(context)
-      val snapshot = store.snapshot() ?: return
-      if (!snapshot.available || !snapshot.refresh.onUnlock) {
-        return
-      }
-      val now = System.currentTimeMillis()
-      if (!WordWidgetRotation.shouldAdvance(now, store.lastAdvanceAt(), true)) {
-        return
-      }
-      val manager = AppWidgetManager.getInstance(context) ?: return
-      val ids =
-        manager.getAppWidgetIds(ComponentName(context, WordWidgetProvider::class.java))
-      if (ids.isEmpty()) {
-        return
-      }
-      // Record the advance before dispatching so a burst of unlock broadcasts
-      // cannot slip a second advance through the window.
-      store.setLastAdvanceAt(now)
-      context.sendBroadcast(
-        Intent(context, WordWidgetProvider::class.java).apply {
-          action = WordWidgetScheduler.ACTION_TICK
-        },
-      )
-    } catch (_: Throwable) {
-      // Unlock delivery is best effort; never crash the app or the widget host.
     }
   }
 
