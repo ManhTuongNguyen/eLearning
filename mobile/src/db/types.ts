@@ -434,8 +434,9 @@ export interface WordTopicRecord {
 
 /**
  * Where a word's learning data came from: the Free Dictionary API at creation
- * or fetch time, or an approved AI enrichment. Phonetics always come from the
- * dictionary — enrichment never touches them.
+ * or fetch time, or an approved AI enrichment. Stored IPA always wins: an
+ * enrichment may propose phonetics only to fill a word that has none, never to
+ * replace the dictionary's pronunciation.
  */
 export type WordDataSource = 'dictionary' | 'enriched';
 

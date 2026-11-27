@@ -12,7 +12,9 @@
  *   complete; a 404 keeps it missing with a "not found" message.
  * - **Enrich** re-drafts the learning data through the AI (TASK-WB-014). For a
  *   word the dictionary could not fill, the approved AI proposal is the only
- *   path that completes it.
+ *   path that completes it. When the word has definitions but no IPA, the
+ *   proposal also carries a pronunciation and Apply fills only that missing
+ *   field; stored IPA is never overwritten.
  * - **Delete** asks for confirmation and removes the word (its review log
  *   cascades), then navigates back.
  *
@@ -32,7 +34,7 @@ import {
 import { ScreenTitleBar } from '../components/ScreenTitleBar';
 import { WordSenseList } from '../components/WordSenseList';
 import { getLocalDatabase } from '../db/database';
-import type { WordRecord, WordSense } from '../db/types';
+import type { WordRecord } from '../db/types';
 import {
   applyWordEnrichment,
   deleteWord,
@@ -45,7 +47,7 @@ import type { WordDetailScreenProps } from '../navigation/types';
 import { lookupDictionaryWord } from '../serverless/dictionaryApi';
 import { createProviderClient } from '../serverless/providerRegistry';
 import { loadServerlessConfig } from '../serverless/settings';
-import { enrichWord } from '../serverless/wordEnrichment';
+import { enrichWord, type WordEnrichmentProposal } from '../serverless/wordEnrichment';
 import type { ThemeColors } from '../theme/colors';
 import { useTheme } from '../theme/ThemeContext';
 import type { TextToSpeechEngine } from '../tts/textToSpeech';
@@ -66,12 +68,6 @@ export function createStyles(c: ThemeColors) {
       backgroundColor: c.background,
       paddingTop: SCREEN_TOP_SPACING,
     },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 12,
-      marginBottom: 12,
-    },
     centered: {
       flex: 1,
       alignItems: 'center',
@@ -91,44 +87,82 @@ export function createStyles(c: ThemeColors) {
       fontWeight: '600',
     },
     body: {
-      gap: 16,
+      gap: 20,
       paddingBottom: 32,
     },
-    wordBlock: {
-      gap: 4,
+    // The word, its IPA and the TTS control read as one compact hero card.
+    wordCard: {
+      backgroundColor: c.surface,
+      borderColor: c.border,
+      borderWidth: 1,
+      borderRadius: 16,
+      padding: 16,
+      gap: 10,
     },
     wordRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 12,
+      gap: 14,
     },
     wordText: {
-      fontSize: 34,
+      flexShrink: 1,
+      fontSize: 32,
+      lineHeight: 38,
       fontWeight: '700',
       color: c.textPrimary,
-      flexShrink: 1,
     },
     playButton: {
-      width: 44,
-      height: 44,
-      borderRadius: 22,
+      // Compact 36pt visual circle; hitSlop widens the touch target to 44pt.
+      width: 36,
+      height: 36,
+      borderRadius: 18,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: c.surface,
-      borderWidth: 1,
-      borderColor: c.borderStrong,
+      backgroundColor: c.accentSoft,
+    },
+    playButtonActive: {
+      backgroundColor: c.primary,
+    },
+    // One run per transcription: the row may wrap between phonetics only.
+    phoneticsRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      alignItems: 'center',
+      columnGap: 12,
+      rowGap: 2,
     },
     phonetics: {
-      fontSize: 16,
-      color: c.textMuted,
+      fontSize: 15,
+      lineHeight: 20,
+      color: c.textSecondary,
+      letterSpacing: 0.2,
+    },
+    metaRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      flexWrap: 'wrap',
+      gap: 8,
+    },
+    sourceChip: {
+      backgroundColor: c.background,
+      borderColor: c.border,
+      borderWidth: 1,
+      borderRadius: 999,
+      paddingHorizontal: 9,
+      paddingVertical: 3,
     },
     sourceLine: {
-      fontSize: 12,
+      fontSize: 11,
+      fontWeight: '600',
       color: c.textMuted,
-      fontStyle: 'italic',
+    },
+    missingIpaText: {
+      fontSize: 12,
+      lineHeight: 16,
+      color: c.warning,
     },
     section: {
-      gap: 8,
+      gap: 10,
     },
     sectionTitle: {
       fontSize: 13,
@@ -136,19 +170,29 @@ export function createStyles(c: ThemeColors) {
       color: c.textMuted,
       textTransform: 'uppercase',
       letterSpacing: 1,
+      marginLeft: 2,
+    },
+    sectionCard: {
+      backgroundColor: c.surface,
+      borderColor: c.border,
+      borderWidth: 1,
+      borderRadius: 14,
+      padding: 14,
     },
     actionRow: {
       flexDirection: 'row',
-      gap: 10,
+      gap: 8,
       flexWrap: 'wrap',
     },
     actionButton: {
       flexDirection: 'row',
       alignItems: 'center',
+      justifyContent: 'center',
       gap: 6,
-      borderRadius: 10,
+      minHeight: 44,
+      borderRadius: 12,
       paddingVertical: 10,
-      paddingHorizontal: 14,
+      paddingHorizontal: 16,
       backgroundColor: c.surface,
       borderWidth: 1,
       borderColor: c.borderStrong,
@@ -181,9 +225,8 @@ export function createStyles(c: ThemeColors) {
       fontSize: 13,
       color: c.errorText,
     },
-    // --- Change-review modal (TASK-WB-014) ---
     pressedFade: {
-      opacity: 0.9,
+      opacity: 0.72,
     },
   });
 }
@@ -219,7 +262,7 @@ export function WordDetailScreen({
   // Enrichment (TASK-WB-014): the AI proposes a replacement, the learner
   // reviews it side by side with the old data and applies or cancels.
   const [enriching, setEnriching] = useState(false);
-  const [proposal, setProposal] = useState<WordSense[] | null>(null);
+  const [proposal, setProposal] = useState<WordEnrichmentProposal | null>(null);
   const [enrichError, setEnrichError] = useState<string | null>(null);
   const [applying, setApplying] = useState(false);
 
@@ -361,7 +404,13 @@ export function WordDetailScreen({
     setEnrichError(null);
     try {
       const db = await getLocalDatabase();
-      const updated = await applyWordEnrichment(db, word.id, proposal, new Date().toISOString());
+      const updated = await applyWordEnrichment(
+        db,
+        word.id,
+        proposal.senses,
+        new Date().toISOString(),
+        proposal.phonetics ?? [],
+      );
       if (updated) {
         setWord(updated);
       }
@@ -433,7 +482,7 @@ export function WordDetailScreen({
       ) : (
         <ScreenScrollView>
           <View style={styles.body}>
-            <View style={styles.wordBlock}>
+            <View style={styles.wordCard}>
               <View style={styles.wordRow}>
                 {/* Selectable matches the practice screen's revealed word:
                     long-press copies the word natively. */}
@@ -442,30 +491,56 @@ export function WordDetailScreen({
                 </Text>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={`Play ${word.text}`}
+                  accessibilityLabel={
+                    speakingId === word.id ? `Stop ${word.text}` : `Play ${word.text}`
+                  }
                   accessibilityState={{ busy: speakingId === word.id }}
+                  hitSlop={6}
                   testID="word-detail-play"
                   onPress={handlePlay}
-                  style={({ pressed }) => [styles.playButton, pressed && styles.pressedFade]}>
+                  style={({ pressed }) => [
+                    styles.playButton,
+                    speakingId === word.id && styles.playButtonActive,
+                    pressed && styles.pressedFade,
+                  ]}>
                   <Icon
                     name={speakingId === word.id ? 'speaker' : 'play'}
-                    size={20}
-                    color={colors.accent}
+                    size={18}
+                    color={speakingId === word.id ? colors.onPrimary : colors.accent}
                   />
                 </Pressable>
               </View>
+              {/* Each IPA is its own single-line run on a full-width row: a
+                  joined string let the line breaker split after a slash
+                  ("… /" then "bæŋks/"), so the wrap now happens between
+                  phonetics instead of inside one. */}
               {word.phonetics_json.length > 0 ? (
-                <Text style={styles.phonetics} testID="word-detail-phonetics">
-                  {word.phonetics_json.join('\n')}
+                <View style={styles.phoneticsRow} testID="word-detail-phonetics">
+                  {word.phonetics_json.map(ipa => (
+                    // The stored list is deduplicated when written, so the IPA
+                    // itself is a stable key.
+                    <Text key={ipa} numberOfLines={1} style={styles.phonetics}>
+                      {ipa}
+                    </Text>
+                  ))}
+                </View>
+              ) : null}
+              <View style={styles.metaRow}>
+                <View style={styles.sourceChip}>
+                  <Text style={styles.sourceLine}>
+                    {word.data_source === 'enriched'
+                      ? `AI-enriched${word.enriched_at ? ` · ${word.enriched_at.slice(0, 10)}` : ''}`
+                      : word.data_status === 'missing'
+                        ? 'No dictionary data yet'
+                        : 'From the Free Dictionary API'}
+                  </Text>
+                </View>
+              </View>
+              {hasData && word.phonetics_json.length === 0 ? (
+                <Text style={styles.missingIpaText} testID="word-detail-missing-ipa">
+                  No IPA stored yet. Use Enrich to add it.
                 </Text>
               ) : null}
-              <Text style={styles.sourceLine}>
-                {word.data_source === 'enriched'
-                  ? `AI-enriched${word.enriched_at ? ` · ${word.enriched_at.slice(0, 10)}` : ''}`
-                  : word.data_status === 'missing'
-                    ? 'No dictionary data yet'
-                    : 'From the Free Dictionary API'}
-              </Text>
             </View>
 
             <View style={styles.actionRow}>
@@ -534,7 +609,10 @@ export function WordDetailScreen({
             </View>
 
             {fetchMessage ? (
-              <Text style={styles.feedbackText} testID="word-detail-fetch-message">
+              <Text
+                accessibilityLiveRegion="polite"
+                style={styles.feedbackText}
+                testID="word-detail-fetch-message">
                 {fetchMessage}
               </Text>
             ) : null}
@@ -551,13 +629,15 @@ export function WordDetailScreen({
 
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>Meanings</Text>
-              {word.senses_json.length === 0 ? (
-                <Text style={styles.stateText} testID="word-detail-no-senses">
-                  No dictionary data yet. Use “Fetch dictionary data” to fill it in.
-                </Text>
-              ) : (
-                <WordSenseList senses={word.senses_json} />
-              )}
+              <View style={styles.sectionCard}>
+                {word.senses_json.length === 0 ? (
+                  <Text style={styles.stateText} testID="word-detail-no-senses">
+                    No dictionary data yet. Use “Fetch dictionary data” to fill it in.
+                  </Text>
+                ) : (
+                  <WordSenseList senses={word.senses_json} />
+                )}
+              </View>
             </View>
 
             <View style={styles.section}>

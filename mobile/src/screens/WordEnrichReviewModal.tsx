@@ -2,8 +2,9 @@
  * Enrichment change-review modal (WORD_BANK_V1 TASK-WB-014): the AI proposal
  * next to the current dictionary data, paired by part of speech (the
  * meaningful comparison) as aligned rows inside a scrollable list so the
- * Apply/Cancel actions are always reachable. Nothing is saved until the
- * learner approves.
+ * Apply/Cancel actions are always reachable. A proposal for a word without
+ * stored IPA shows that pronunciation above the rows. Nothing is saved until
+ * the learner approves.
  */
 import { useMemo } from 'react';
 import {
@@ -17,12 +18,13 @@ import {
 } from 'react-native';
 import { WordSenseList } from '../components/WordSenseList';
 import type { WordSense } from '../db/types';
+import type { WordEnrichmentProposal } from '../serverless/wordEnrichment';
 import type { ThemeColors } from '../theme/colors';
 import { useTheme } from '../theme/ThemeContext';
 
 export interface WordEnrichReviewModalProps {
-  /** The proposed senses; null hides the modal. */
-  proposal: WordSense[] | null;
+  /** The proposed senses (plus IPA when the word had none); null hides the modal. */
+  proposal: WordEnrichmentProposal | null;
   /** The word's currently stored senses. */
   currentSenses: readonly WordSense[];
   /** True while the approved proposal persists. */
@@ -67,7 +69,7 @@ export function WordEnrichReviewModal({
   const sensePairKeys = useMemo(() => {
     const keys: string[] = [];
     const seen = new Set<string>();
-    for (const sense of [...currentSenses, ...(proposal ?? [])]) {
+    for (const sense of [...currentSenses, ...(proposal?.senses ?? [])]) {
       if (!seen.has(sense.partOfSpeech)) {
         seen.add(sense.partOfSpeech);
         keys.push(sense.partOfSpeech);
@@ -88,6 +90,14 @@ export function WordEnrichReviewModal({
           <Text style={styles.modalTitle} testID="word-enrich-title">
             Review proposed data
           </Text>
+          {proposal !== null && (proposal.phonetics?.length ?? 0) > 0 ? (
+            <View style={styles.ipaRow} testID="word-enrich-phonetics">
+              <Text style={styles.ipaLabel}>IPA</Text>
+              <Text selectable style={styles.ipaValue} testID="word-enrich-phonetics-value">
+                {proposal.phonetics?.join('  ')}
+              </Text>
+            </View>
+          ) : null}
           <View style={styles.pairHeaderRow}>
             <Text style={styles.pairHeaderLabel} testID="word-enrich-old-label">
               Current
@@ -107,7 +117,7 @@ export function WordEnrichReviewModal({
                   {renderSenseCell(currentSenses, partOfSpeech)}
                 </View>
                 <View style={styles.pairCell} testID={`word-enrich-new-${index}`}>
-                  {renderSenseCell(proposal ?? [], partOfSpeech)}
+                  {renderSenseCell(proposal?.senses ?? [], partOfSpeech)}
                 </View>
               </View>
             ))}
@@ -181,6 +191,26 @@ function createStyles(c: ThemeColors) {
     modalTitle: {
       fontSize: 18,
       fontWeight: '700',
+      color: c.textPrimary,
+    },
+    ipaRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      backgroundColor: c.accentSoft,
+      borderRadius: 10,
+      paddingHorizontal: 10,
+      paddingVertical: 8,
+    },
+    ipaLabel: {
+      fontSize: 11,
+      fontWeight: '700',
+      color: c.accent,
+      letterSpacing: 1,
+    },
+    ipaValue: {
+      flex: 1,
+      fontSize: 15,
       color: c.textPrimary,
     },
     pairHeaderRow: {

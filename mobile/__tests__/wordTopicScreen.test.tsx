@@ -26,6 +26,7 @@ import { WordTopicScreen } from '../src/screens/WordTopicScreen';
 import type { LLMClientConfig } from '../src/serverless/types';
 import { ThemeProvider } from '../src/theme/ThemeContext';
 import type { TextToSpeechEngine } from '../src/tts/textToSpeech';
+import { copyText } from '../src/utils/clipboard';
 import { openSqlJsDriver } from '../testing/sqlJsDriver';
 
 let db: SqlDriver;
@@ -49,6 +50,8 @@ jest.mock('../src/serverless/settings', () => ({
   loadServerlessConfig: jest.fn(),
 }));
 
+jest.mock('../src/utils/clipboard');
+
 jest.mock('../src/serverless/providerRegistry', () => ({
   createProviderClient: jest.fn(),
 }));
@@ -63,6 +66,7 @@ const settings = jest.mocked(require('../src/serverless/settings'));
 const registry = jest.mocked(require('../src/serverless/providerRegistry'));
 const dictionaryApi = jest.mocked(require('../src/serverless/dictionaryApi'));
 const lookupMock = dictionaryApi.lookupDictionaryWord as jest.Mock;
+const mockedCopy = jest.mocked(copyText);
 
 const CONFIG: LLMClientConfig = {
   provider: 'openrouter',
@@ -215,6 +219,43 @@ describe('WordTopicScreen — word list', () => {
     expect(view.getByTestId(`word-${words[0].id}-status`)).toHaveTextContent('due');
   });
 
+  test('refreshes on focus without swapping the list for the loading state', async () => {
+    const topic = await createTopicWithWords(2);
+    const view = await renderScreen(topic.id);
+    await insertWords(db, topic.id, [
+      {
+        text: 'fresh',
+        senses_json: [{ partOfSpeech: 'noun', definitions: [{ definition: 'New.' }] }],
+      },
+    ]);
+
+    // Returning from Word detail fires focus; the refresh must happen behind
+    // the mounted list so its scroll offset survives. Hold the database call
+    // so the in-flight refresh cannot finish before the assertion.
+    let releaseRefresh: (() => void) | undefined;
+    database.getLocalDatabase.mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          releaseRefresh = () => resolve(db);
+        }) as never,
+    );
+    await act(async () => {
+      (listeners.focus ?? []).forEach(callback => {
+        callback();
+      });
+    });
+    // A spinner swap would have unmounted the list and reset the scroll here.
+    expect(view.queryByTestId('word-topic-loading')).toBeFalsy();
+
+    await act(async () => {
+      releaseRefresh?.();
+      await Promise.resolve();
+    });
+    await waitFor(() => {
+      expect(view.getByText('fresh')).toBeTruthy();
+    });
+  });
+
   test('plays a word through TTS, one at a time, and stops on blur', async () => {
     const topic = await createTopicWithWords(2);
     const words = await listWordsByTopic(db, topic.id);
@@ -345,7 +386,7 @@ async function openGenerate(view: RenderResult) {
 }
 
 describe('WordTopicScreen — overflow menu', () => {
-  test('the three-dot menu offers Generate and Add words and closes on backdrop', async () => {
+  test('the three-dot menu offers Generate, Add words and Copy words and closes on backdrop', async () => {
     const topic = await createTopicWithWords(0);
     const view = await renderScreen(topic.id);
 
@@ -353,11 +394,42 @@ describe('WordTopicScreen — overflow menu', () => {
     expect(view.getByTestId('word-topic-menu-sheet')).toBeTruthy();
     expect(view.getByTestId('word-topic-menu-generate')).toBeTruthy();
     expect(view.getByTestId('word-topic-menu-add-words')).toBeTruthy();
+    expect(view.getByTestId('word-topic-menu-copy-words')).toBeTruthy();
 
     await fireEvent.press(view.getByTestId('word-topic-menu-backdrop'));
     await waitFor(() => {
       expect(view.queryByTestId('word-topic-menu-sheet')).toBeFalsy();
     });
+  });
+});
+
+describe('WordTopicScreen — copy words', () => {
+  test('copies the whole topic as comma-separated text and confirms', async () => {
+    const topic = await createTopicWithWords(3);
+    const words = await listWordsByTopic(db, topic.id);
+
+    const view = await renderScreen(topic.id);
+    // The export is the topic, not the search view: filter first and the
+    // copied text still holds every word.
+    await fireEvent.changeText(view.getByTestId('word-topic-search'), 'word2');
+    await fireEvent.press(view.getByTestId('word-topic-more'));
+    await fireEvent.press(view.getByTestId('word-topic-menu-copy-words'));
+
+    expect(mockedCopy).toHaveBeenCalledWith(words.map(word => word.text).join(', '));
+    expect(view.getByTestId('word-topic-copy-message')).toHaveTextContent(
+      'Copied 3 words as comma-separated text.',
+    );
+  });
+
+  test('an empty topic copies nothing and explains why', async () => {
+    const topic = await createTopicWithWords(0);
+
+    const view = await renderScreen(topic.id);
+    await fireEvent.press(view.getByTestId('word-topic-more'));
+    await fireEvent.press(view.getByTestId('word-topic-menu-copy-words'));
+
+    expect(mockedCopy).not.toHaveBeenCalled();
+    expect(view.getByTestId('word-topic-action-error')).toHaveTextContent('No words to copy yet.');
   });
 });
 

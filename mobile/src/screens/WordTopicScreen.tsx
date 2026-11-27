@@ -65,6 +65,7 @@ import { useTheme } from '../theme/ThemeContext';
 import type { TextToSpeechEngine } from '../tts/textToSpeech';
 import { getSpeechEngine } from '../tts/textToSpeech';
 import { useSpeechPlayback } from '../tts/useSpeechPlayback';
+import { copyText } from '../utils/clipboard';
 import { describeError } from '../utils/describeError';
 import { notifyWordWidgetDataChanged } from '../widget/widgetEvents';
 import { AddWordsModal } from './AddWordsModal';
@@ -264,8 +265,8 @@ export function WordTopicScreen({
 
   const [search, setSearch] = useState('');
 
-  // Context menu anchored to the header ⋮: Generate, Add words and the
-  // learn-ahead setting live behind it so the header stays uncluttered.
+  // Context menu anchored to the header ⋮: Generate, Add words, Copy words
+  // and the learn-ahead setting live behind it so the header stays uncluttered.
   const [menuAnchor, setMenuAnchor] = useState<ContextMenuAnchor | null>(null);
   const [generateOpen, setGenerateOpen] = useState(false);
   const [generateCountText, setGenerateCountText] = useState(String(DEFAULT_GENERATION_COUNT));
@@ -290,6 +291,8 @@ export function WordTopicScreen({
   const [deleteTarget, setDeleteTarget] = useState<WordRecord | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  // Feedback for "Copy words": the list is clipboard text, not a file.
+  const [copyMessage, setCopyMessage] = useState<string | null>(null);
 
   // Review modal for the current generation run (TASK-WB-010). The pipeline
   // has already persisted the candidates; the modal reconciles the learner's
@@ -304,41 +307,53 @@ export function WordTopicScreen({
 
   const serverMode = modeStatus === 'ready' && mode === 'server';
 
-  const loadTopic = useCallback(async () => {
-    if (serverMode) {
-      return;
-    }
-    setLoading(true);
-    setLoadError(null);
-    try {
-      const db = await getLocalDatabase();
-      const [record, list] = await Promise.all([
-        getWordTopicById(db, topicId),
-        listWordsByTopic(db, topicId),
-      ]);
-      if (!record) {
-        throw new Error('This topic no longer exists.');
+  /**
+   * `showSpinner` is false for the focus re-read: flipping `loading` would
+   * unmount the list while the screen is already visible and throw away the
+   * learner's scroll position when they come back from Word detail. Only the
+   * first load and an explicit pull-to-refresh show the spinner.
+   */
+  const loadTopic = useCallback(
+    async (showSpinner: boolean) => {
+      if (serverMode) {
+        return;
       }
-      setTopic(record);
-      setWords(list);
-    } catch (err) {
-      setLoadError(describeError(err));
-    } finally {
-      setLoading(false);
-    }
-  }, [serverMode, topicId]);
+      if (showSpinner) {
+        setLoading(true);
+      }
+      setLoadError(null);
+      try {
+        const db = await getLocalDatabase();
+        const [record, list] = await Promise.all([
+          getWordTopicById(db, topicId),
+          listWordsByTopic(db, topicId),
+        ]);
+        if (!record) {
+          throw new Error('This topic no longer exists.');
+        }
+        setTopic(record);
+        setWords(list);
+      } catch (err) {
+        setLoadError(describeError(err));
+      } finally {
+        setLoading(false);
+      }
+    },
+    [serverMode, topicId],
+  );
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: reloadKey is an intentional reload trigger
   useEffect(() => {
-    loadTopic();
+    loadTopic(true);
   }, [loadTopic, reloadKey]);
 
   // Returning from practice or detail changes schedules and counts; re-read
-  // on focus so due hints and the practice unlock state stay truthful.
+  // on focus so due hints and the practice unlock state stay truthful. This
+  // refresh must not swap the list for the spinner (see `loadTopic`).
   useEffect(() => {
     const unsubscribe = navigation.addListener?.('focus', () => {
       if (!serverMode) {
-        loadTopic();
+        loadTopic(false);
       }
     });
     return () => {
@@ -479,7 +494,7 @@ export function WordTopicScreen({
       }
       setDuplicateTopicTitles(hints);
       setReviewVisible(true);
-      await loadTopic();
+      await loadTopic(false);
     } catch (err) {
       setGenerateError(`Could not generate words: ${describeError(err)}`);
     } finally {
@@ -537,13 +552,32 @@ export function WordTopicScreen({
       }
       setDuplicateTopicTitles(hints);
       setReviewVisible(true);
-      await loadTopic();
+      await loadTopic(false);
     } catch (err) {
       setGenerateError(`Could not add the words: ${describeError(err)}`);
     } finally {
       setManualBusy(false);
     }
   }, [manualBusy, manualEmpty, manualTooMany, manualText, topicId, loadTopic]);
+
+  // --- Export -----------------------------------------------------------------
+  /**
+   * Copy every word in the topic as one comma-separated line, ready to paste
+   * back into "Add words" on this or another topic. The whole topic is
+   * exported, not just the rows matching the search box.
+   */
+  const handleCopyWords = useCallback(() => {
+    if (words.length === 0) {
+      setCopyMessage(null);
+      setActionError('No words to copy yet.');
+      return;
+    }
+    setActionError(null);
+    copyText(words.map(word => word.text).join(', '));
+    setCopyMessage(
+      `Copied ${words.length} word${words.length === 1 ? '' : 's'} as comma-separated text.`,
+    );
+  }, [words]);
 
   // --- Delete -----------------------------------------------------------------
   const handleDeleteRequest = useCallback(
@@ -634,7 +668,7 @@ export function WordTopicScreen({
         );
         setReviewVisible(false);
         setReviewCandidates([]);
-        await loadTopic();
+        await loadTopic(false);
       } catch (err) {
         setReviewError(describeError(err));
       } finally {
@@ -720,6 +754,14 @@ export function WordTopicScreen({
       {actionError ? (
         <Text role="alert" style={styles.errorText} testID="word-topic-action-error">
           {actionError}
+        </Text>
+      ) : null}
+      {copyMessage ? (
+        <Text
+          accessibilityLiveRegion="polite"
+          style={styles.successText}
+          testID="word-topic-copy-message">
+          {copyMessage}
         </Text>
       ) : null}
 
@@ -821,7 +863,8 @@ export function WordTopicScreen({
         />
       )}
 
-      {/* Context menu anchored to the header ⋮: Generate / Add words / Learn ahead. */}
+      {/* Context menu anchored to the header ⋮: Generate / Add words /
+          Copy words / Learn ahead. */}
       <ContextMenu
         visible={menuAnchor !== null}
         anchor={menuAnchor}
@@ -842,6 +885,15 @@ export function WordTopicScreen({
             onPress: () => {
               setMenuAnchor(null);
               setManualOpen(true);
+            },
+          },
+          {
+            key: 'copy-words',
+            label: 'Copy words',
+            icon: 'copy',
+            onPress: () => {
+              setMenuAnchor(null);
+              handleCopyWords();
             },
           },
           {

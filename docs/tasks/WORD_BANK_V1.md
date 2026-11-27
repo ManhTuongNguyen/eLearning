@@ -65,7 +65,7 @@ The **enrich** action lets the learner re-generate a word's meanings and example
 through the AI at any time. The AI receives the old data as *context* only; the app
 merges locally, shows the proposed replacement in a **review modal**, and the learner
 approves (replace all) or cancels (nothing written). Dictionary phonetics and audio
-are never touched by enrichment.
+are never overwritten by enrichment; IPA is only added when a word has none stored.
 
 On every practice card, **the target word is masked** wherever a meaning or example
 containing it is displayed — including inflected forms — so context never leaks the
@@ -130,7 +130,7 @@ These decisions were confirmed by the product owner and are binding for this tas
 | Word count | **User-typed number, 1–30, default 10** (not the fixed 1 / 5 / 10 of sentence generation) |
 | Manual input | "Add words" on the topic screen: one fixed-height, internally scrolling input, words separated by commas (split on commas, strip each); same dictionary enrichment, review modal and 30-word bound as generation |
 | Word forms | Single English words only; multi-word phrases are excluded from generation (the dictionary API cannot resolve them reliably) |
-| Enrich | One AI completion per word; old data goes in as context; AI proposes a full replacement in the stored schema; **change-review modal** shows old vs new; **Apply replaces all**, Cancel writes nothing; phonetics/audio untouched; `data_source` becomes `enriched` |
+| Enrich | One AI completion per word; old data goes in as context; AI proposes a full replacement in the stored schema; **change-review modal** shows old vs new; **Apply replaces all**, Cancel writes nothing; stored phonetics/audio are never overwritten (IPA is requested and filled only when missing); `data_source` becomes `enriched` |
 | Grading buttons | **Again / Hard / Good / Easy** (FSRS ratings 1–4), same `ts-fsrs` adapter and `srs_config` as sentences |
 | Card mix | **Automatic**: dictation for `new`/`learning`/`relearning` words, meaning-recall for `review` words; a separate Settings toggle can force one mode |
 | Word masking | Every meaning/example containing the target word (or a documented inflection of it) is **masked** on the recall card front (first letter + underscores); the reveal shows the unmasked text |
@@ -358,8 +358,9 @@ description and the topic's additional prompt (§2.1), and the word's current
 
 Rules:
 
-- The AI never rewrites phonetics or audio — the stored `phonetics_json` survives
-  every enrichment.
+- The AI never rewrites stored phonetics or audio. When `phonetics_json` is empty
+  the user turn asks for a top-level `"phonetics"` array and the apply step writes
+  it only while the row still has no IPA; a stored pronunciation always survives.
 - The **old data is context, not output**: the AI does not echo it back, and the
   app never trusts an echo. The merge decision is made by the learner in the
   change-review modal, and the replacement is a deterministic local write.
@@ -961,8 +962,9 @@ Priority: `P1`
   old vs new side by side (POS groups, definitions, examples), **Apply** and
   **Cancel**.
 - On Apply: replace `senses_json` wholesale in one transaction, set
-  `data_source='enriched'` and `enriched_at`; never touch `phonetics_json`, the
-  FSRS state or any review counter. On Cancel: no write.
+  `data_source='enriched'` and `enriched_at`; write `phonetics_json` only when it
+  was empty (otherwise never touch it), and never touch the FSRS state or any
+  review counter. On Cancel: no write.
 - Validation failures (empty senses, wrong shape) surface an actionable error and
   write nothing.
 
@@ -1067,7 +1069,8 @@ The feature is complete when a learner can:
 4. Search the word list and delete words, including from filtered views.
 5. Open any word and see every sense, example, phonetic and its FSRS schedule.
 6. Enrich a word, review the AI's proposed replacement side by side with the old
-   data, and apply it only on approval — with phonetics and schedule untouched.
+   data, and apply it only on approval — stored phonetics and schedule untouched
+   (missing IPA is filled when the AI proposes one).
 7. Practice the topic once it holds 5 words: hear-and-type for new words, and for
    review words recall from meanings/examples in which **the target word and its
    inflections are masked**.

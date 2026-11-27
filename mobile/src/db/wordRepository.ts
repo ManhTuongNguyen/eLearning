@@ -558,10 +558,11 @@ export async function fillWordDictionaryData(
 
 /**
  * Replace a word's senses wholesale with an approved enrichment proposal: one
- * transaction writes the new senses, flips `data_source` to `'enriched'` and
- * stamps `enriched_at`. Phonetics are untouched (the dictionary's IPA survives
- * an enrichment of data-bearing words), and so is the FSRS state — no review
- * counter, schedule or `due_at` changes. A word that had no dictionary data
+ * update writes the new senses, flips `data_source` to `'enriched'` and stamps
+ * `enriched_at`. Stored IPA is never overwritten: `phonetics` is written
+ * only when the row currently has none (the dictionary returned definitions
+ * without a pronunciation). The FSRS state is untouched — no review counter,
+ * schedule or `due_at` changes. A word that had no dictionary data
  * (`data_status='missing'`) becomes complete here: the approved AI proposal is
  * the only path that can fill a word the dictionary could not. Returns the
  * updated record, or null when the id is unknown.
@@ -571,13 +572,23 @@ export async function applyWordEnrichment(
   wordId: number,
   senses: WordSense[],
   enrichedAt: string,
+  phonetics: readonly string[] = [],
 ): Promise<WordRecord | null> {
+  const existing = await getWordById(db, wordId);
+  if (!existing) {
+    return null;
+  }
+  // Fill-only: a dictionary pronunciation outranks the AI's proposal.
+  const nextPhonetics =
+    existing.phonetics_json.length === 0 && phonetics.length > 0
+      ? [...phonetics]
+      : existing.phonetics_json;
   await db.execute(
     `UPDATE words
-        SET senses_json = ?, data_source = 'enriched', enriched_at = ?,
-            data_status = 'complete', updated_at = ?
+        SET senses_json = ?, phonetics_json = ?, data_source = 'enriched',
+            enriched_at = ?, data_status = 'complete', updated_at = ?
       WHERE id = ?`,
-    [JSON.stringify(senses), enrichedAt, nowIso(), wordId],
+    [JSON.stringify(senses), JSON.stringify(nextPhonetics), enrichedAt, nowIso(), wordId],
   );
   return getWordById(db, wordId);
 }

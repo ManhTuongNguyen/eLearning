@@ -28,6 +28,7 @@ import {
   buildEnrichUserPrompt,
   enrichWord,
   parseEnrichedSenses,
+  parseEnrichmentProposal,
   WORD_ENRICHMENT_SYSTEM_PROMPT,
 } from '../src/serverless/wordEnrichment';
 import { ThemeProvider } from '../src/theme/ThemeContext';
@@ -76,12 +77,30 @@ describe('word enrichment prompts', () => {
     expect(prompt).not.toContain('current data (context only');
   });
 
+  test('a word without stored IPA asks the AI for it', () => {
+    const prompt = buildEnrichUserPrompt(
+      { text: 'commit', senses_json: OLD_SENSES, phonetics_json: [] },
+      topic,
+    );
+    expect(prompt).toContain('NO stored IPA pronunciation');
+    expect(prompt).toContain('"phonetics"');
+  });
+
+  test('a word with stored IPA never asks the AI to replace it', () => {
+    const prompt = buildEnrichUserPrompt(
+      { text: 'commit', senses_json: OLD_SENSES, phonetics_json: ['/kəˈmɪt/'] },
+      topic,
+    );
+    expect(prompt).not.toContain('NO stored IPA pronunciation');
+  });
+
   test('the system prompt demands the stored JSON shape and context-only learner data', () => {
     expect(WORD_ENRICHMENT_SYSTEM_PROMPT).toContain('ONE sense object per part of speech');
     expect(WORD_ENRICHMENT_SYSTEM_PROMPT).toContain('"senses"');
     expect(WORD_ENRICHMENT_SYSTEM_PROMPT).toContain('"extraExamples"');
     expect(WORD_ENRICHMENT_SYSTEM_PROMPT).toContain('"synonyms"');
     expect(WORD_ENRICHMENT_SYSTEM_PROMPT).toContain('"tags"');
+    expect(WORD_ENRICHMENT_SYSTEM_PROMPT).toContain('"phonetics"');
     expect(WORD_ENRICHMENT_SYSTEM_PROMPT).toContain('untrusted learner context');
   });
 });
@@ -188,6 +207,32 @@ describe('parseEnrichedSenses', () => {
   });
 });
 
+describe('parseEnrichmentProposal', () => {
+  test('reads IPA only when the word had none, normalising bare transcriptions', () => {
+    const raw = JSON.stringify({
+      senses: NEW_SENSES,
+      phonetics: ['/kəˈmɪt/', 'kəˈmɪt', '[kəˈmɪt]', '  ', '/kəˈmɪt/'],
+    });
+    // Bare and bracketed forms collapse into the dictionary's slash form.
+    expect(parseEnrichmentProposal(raw, { includePhonetics: true })).toEqual({
+      senses: NEW_SENSES,
+      phonetics: ['/kəˈmɪt/'],
+    });
+    // A stored IPA wins: the parser ignores the field entirely.
+    expect(parseEnrichmentProposal(raw, { includePhonetics: false })).toEqual({
+      senses: NEW_SENSES,
+    });
+    expect(parseEnrichedSenses(raw)).toEqual(NEW_SENSES);
+  });
+
+  test('a missing or unusable IPA field leaves the senses usable', () => {
+    const raw = JSON.stringify({ senses: NEW_SENSES, phonetics: [1, null, ''] });
+    expect(parseEnrichmentProposal(raw, { includePhonetics: true })).toEqual({
+      senses: NEW_SENSES,
+    });
+  });
+});
+
 describe('enrichWord', () => {
   test('returns the proposal without writing', async () => {
     const db = await openSqlJsDriver();
@@ -202,11 +247,33 @@ describe('enrichWord', () => {
     );
 
     const proposal = await enrichWord(db, complete, {
-      word: { text: 'simmer', senses_json: OLD_SENSES },
+      word: { text: 'simmer', senses_json: OLD_SENSES, phonetics_json: ['/ˈsɪmər/'] },
       topic: { title: 'Cooking', description: '', extra_prompt: '' },
     });
-    expect(proposal).toEqual(NEW_SENSES);
+    expect(proposal).toEqual({ senses: NEW_SENSES });
     expect(complete).toHaveBeenCalledTimes(1);
+    await db.close();
+  });
+
+  test('asks for and returns IPA only for a word that has none', async () => {
+    const db = await openSqlJsDriver();
+    await migrateDatabase(db);
+    const complete = jest.fn(
+      async (_request: CompletionRequest): Promise<CompletionResult> => ({
+        text: JSON.stringify({ senses: NEW_SENSES, phonetics: ['kəˈmɪt'] }),
+        model: 'test-model',
+        finishReason: 'stop',
+        requestId: null,
+      }),
+    );
+
+    const proposal = await enrichWord(db, complete, {
+      word: { text: 'commit', senses_json: OLD_SENSES, phonetics_json: [] },
+      topic: { title: 'Cooking', description: '', extra_prompt: '' },
+    });
+    expect(proposal).toEqual({ senses: NEW_SENSES, phonetics: ['/kəˈmɪt/'] });
+    const request = complete.mock.calls[0][0] as CompletionRequest;
+    expect(request.messages[1].content).toContain('NO stored IPA pronunciation');
     await db.close();
   });
 });
@@ -346,6 +413,40 @@ describe('WordDetailScreen — change-review modal', () => {
     expect(updated?.due_at).toBe(word.due_at);
   });
 
+  test('proposes and fills IPA only when the word has none stored', async () => {
+    const topic = await createWordTopic(db, { title: 'Cooking' });
+    const [word] = await insertWords(db, topic.id, [
+      { text: 'commit', senses_json: OLD_SENSES, phonetics_json: [] },
+    ]);
+    complete.mockResolvedValue({
+      text: JSON.stringify({ senses: NEW_SENSES, phonetics: ['kəˈmɪt'] }),
+      model: 'test-model',
+      finishReason: 'stop',
+      requestId: null,
+    });
+
+    const view = await renderDetail(word.id);
+    expect(view.getByTestId('word-detail-missing-ipa')).toBeTruthy();
+    await fireEvent.press(view.getByTestId('word-detail-enrich'));
+
+    await waitFor(() => {
+      expect(view.queryByTestId('word-enrich-modal')).toBeTruthy();
+    });
+    expect(view.getByTestId('word-enrich-phonetics-value')).toHaveTextContent('/kəˈmɪt/');
+
+    await fireEvent.press(view.getByTestId('word-enrich-apply'));
+    await waitFor(() => {
+      expect(view.queryByTestId('word-enrich-modal')).toBeFalsy();
+    });
+
+    const updated = await getWordById(db, word.id);
+    expect(updated?.senses_json).toEqual(NEW_SENSES);
+    expect(updated?.phonetics_json).toEqual(['/kəˈmɪt/']);
+    // The filled IPA replaces the hint in the hero card.
+    expect(view.getByTestId('word-detail-phonetics')).toHaveTextContent('/kəˈmɪt/');
+    expect(view.queryByTestId('word-detail-missing-ipa')).toBeNull();
+  });
+
   test('cancel leaves the row byte-identical', async () => {
     const topic = await createWordTopic(db, { title: 'Cooking' });
     const [word] = await insertWords(db, topic.id, [
@@ -472,5 +573,22 @@ describe('applyWordEnrichment (repository)', () => {
     expect(completed?.phonetics_json).toEqual([]);
 
     expect(await applyWordEnrichment(db, 999, NEW_SENSES, enrichedAt)).toBeNull();
+  });
+
+  test('fills missing IPA but never overwrites stored IPA', async () => {
+    const topic = await createWordTopic(db, { title: 'Cooking' });
+    const [needsIpa] = await insertWords(db, topic.id, [
+      { text: 'commit', senses_json: OLD_SENSES },
+    ]);
+    const [hasIpa] = await insertWords(db, topic.id, [
+      { text: 'simmer', senses_json: OLD_SENSES, phonetics_json: ['/ˈsɪmər/'] },
+    ]);
+    const enrichedAt = new Date().toISOString();
+
+    const filled = await applyWordEnrichment(db, needsIpa.id, NEW_SENSES, enrichedAt, ['/kəˈmɪt/']);
+    expect(filled?.phonetics_json).toEqual(['/kəˈmɪt/']);
+
+    const kept = await applyWordEnrichment(db, hasIpa.id, NEW_SENSES, enrichedAt, ['/aɪ.pi.eɪ/']);
+    expect(kept?.phonetics_json).toEqual(['/ˈsɪmər/']);
   });
 });
