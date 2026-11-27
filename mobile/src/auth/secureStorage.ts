@@ -1,7 +1,7 @@
 /**
  * Secure token storage backed by the device keychain/keystore via
- * react-native-keychain. Tokens must never be persisted in plain
- * AsyncStorage (SPEC TASK-015).
+ * react-native-keychain. Tokens must never be persisted in plain local
+ * storage (SPEC TASK-015).
  */
 import * as Keychain from 'react-native-keychain';
 

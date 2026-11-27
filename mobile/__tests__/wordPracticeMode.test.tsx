@@ -8,10 +8,11 @@
  * `selectCardMode` is reused unchanged from the sentence feature, so the
  * mapping table itself is pinned in `sentencePracticeMode.test.ts`.
  */
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type React from 'react';
 
+import * as keyValueStore from '../src/db/keyValueStore';
+import { setStoredValue } from '../src/db/keyValueStore';
 import { ModeProvider } from '../src/mode/ModeContext';
 import { saveApplicationMode } from '../src/mode/modeStorage';
 import { setRuntimeApplicationMode } from '../src/mode/runtime';
@@ -47,9 +48,6 @@ jest.mock('../src/serverless/settings');
 
 const mockedConfig = jest.mocked(serverlessSettings.loadServerlessConfig);
 const mockedLoadProvider = jest.mocked(serverlessSettings.loadServerlessProvider);
-const asyncStorage = AsyncStorage as jest.Mocked<typeof AsyncStorage> & {
-  __resetAsyncStorageStore: () => void;
-};
 
 function checkedStateOf(testID: string): boolean | undefined {
   const state = screen.getByTestId(testID).props.accessibilityState;
@@ -84,7 +82,6 @@ async function renderSettings(mode: 'server' | 'serverless') {
 }
 
 beforeEach(() => {
-  asyncStorage.__resetAsyncStorageStore();
   jest.clearAllMocks();
   mockedConfig.mockResolvedValue(null);
   mockedLoadProvider.mockResolvedValue('openrouter');
@@ -110,15 +107,17 @@ describe('word practice-mode preference', () => {
   });
 
   test('falls back to auto for invalid persisted values', async () => {
-    await AsyncStorage.setItem('app.wordPracticeMode', 'bogus');
+    await setStoredValue('app.wordPracticeMode', 'bogus');
     await expect(loadWordPracticeMode()).resolves.toBe('auto');
 
-    await AsyncStorage.setItem('app.wordPracticeMode', '');
+    await setStoredValue('app.wordPracticeMode', '');
     await expect(loadWordPracticeMode()).resolves.toBe('auto');
   });
 
   test('falls back to auto when storage cannot be read', async () => {
-    jest.mocked(AsyncStorage.getItem).mockRejectedValueOnce(new Error('storage unavailable'));
+    jest
+      .spyOn(keyValueStore, 'getStoredValue')
+      .mockRejectedValueOnce(new Error('storage unavailable'));
     await expect(loadWordPracticeMode()).resolves.toBe('auto');
   });
 

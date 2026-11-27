@@ -82,8 +82,9 @@ export interface WidgetSnapshot {
 }
 
 /**
- * User preferences for the widget. Persisted in AsyncStorage and copied into
- * the snapshot so native code needs no second settings channel.
+ * User preferences for the widget. Persisted in the local SQLite key/value
+ * store and copied into the snapshot so native code needs no second settings
+ * channel.
  */
 export interface WidgetSettings {
   scope: WidgetScope;

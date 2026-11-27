@@ -32,13 +32,10 @@ import { WidgetLaunchHandler } from './src/widget/WidgetLaunchHandler';
 import { WordWidgetSync } from './src/widget/WordWidgetSync';
 
 function ThemedChrome({ children }: { children: React.ReactNode }) {
-  const { resolvedScheme, colors } = useTheme();
+  const { resolvedScheme } = useTheme();
   return (
     <>
-      <StatusBar
-        barStyle={resolvedScheme === 'dark' ? 'light-content' : 'dark-content'}
-        backgroundColor={colors.background}
-      />
+      <StatusBar barStyle={resolvedScheme === 'dark' ? 'light-content' : 'dark-content'} />
       <NavigationContainer ref={navigationRef} theme={navigationThemeFor(resolvedScheme)}>
         {children}
       </NavigationContainer>
@@ -53,9 +50,18 @@ const shellStyles = StyleSheet.create({
 /** Pads the app out of the system status/navigation bars (edge-to-edge). */
 function InsetShell({ children }: { children: React.ReactNode }) {
   const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
+
   return (
     <View
-      style={[shellStyles.insetShell, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+      style={[
+        shellStyles.insetShell,
+        {
+          paddingTop: insets.top,
+          paddingBottom: insets.bottom,
+          backgroundColor: colors.background,
+        },
+      ]}>
       {children}
     </View>
   );
@@ -64,9 +70,9 @@ function InsetShell({ children }: { children: React.ReactNode }) {
 function App() {
   return (
     <SafeAreaProvider>
-      <InsetShell>
-        <ModeProvider>
-          <ThemeProvider>
+      <ModeProvider>
+        <ThemeProvider>
+          <InsetShell>
             <AuthProvider>
               <ThemedChrome>
                 {/* Drains Android text-selection captures into the word bank
@@ -80,9 +86,9 @@ function App() {
                 <RootNavigator />
               </ThemedChrome>
             </AuthProvider>
-          </ThemeProvider>
-        </ModeProvider>
-      </InsetShell>
+          </InsetShell>
+        </ThemeProvider>
+      </ModeProvider>
     </SafeAreaProvider>
   );
 }

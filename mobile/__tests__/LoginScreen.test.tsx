@@ -1,4 +1,3 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
@@ -6,6 +5,7 @@ import * as authApi from '../src/api/auth';
 import { ApiError } from '../src/api/client';
 import { AuthProvider } from '../src/auth/AuthContext';
 import * as secureStorage from '../src/auth/secureStorage';
+import { getStoredValue } from '../src/db/keyValueStore';
 import { ModeProvider } from '../src/mode/ModeContext';
 import { getRuntimeApplicationMode, setRuntimeApplicationMode } from '../src/mode/runtime';
 import type { AuthStackParamList } from '../src/navigation/types';
@@ -18,9 +18,6 @@ jest.mock('../src/auth/secureStorage');
 
 const mockedAuth = jest.mocked(authApi);
 const mockedStorage = jest.mocked(secureStorage);
-const asyncStorage = AsyncStorage as jest.Mocked<typeof AsyncStorage> & {
-  __resetAsyncStorageStore: () => void;
-};
 
 async function renderScreen() {
   const Stack = createNativeStackNavigator<AuthStackParamList>();
@@ -41,7 +38,6 @@ async function renderScreen() {
 }
 
 beforeEach(() => {
-  asyncStorage.__resetAsyncStorageStore();
   jest.clearAllMocks();
   mockedStorage.loadTokens.mockResolvedValue(null);
   setRuntimeApplicationMode('server');
@@ -111,8 +107,8 @@ describe('LoginScreen', () => {
     await fireEvent.press(screen.getByTestId('login-serverless'));
 
     expect(getRuntimeApplicationMode()).toBe('serverless');
-    await waitFor(() =>
-      expect(AsyncStorage.getItem('app.applicationMode')).resolves.toBe('serverless'),
-    );
+    await waitFor(async () => {
+      await expect(getStoredValue('app.applicationMode')).resolves.toBe('serverless');
+    });
   });
 });

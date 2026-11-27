@@ -5,13 +5,13 @@
  * - Removes all sessions, messages, summaries, profile and settings
  * - Clears the secure OpenRouter API key
  * - Resets auto-increment counters so new sessions start from 1
- * - Leaves authentication tokens (AsyncStorage) untouched
+ * - Leaves authentication tokens (keychain), theme and application mode untouched
  */
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Keychain from 'react-native-keychain';
 
 import { clearServerlessLocalData, resetLocalDatabaseForTests } from '../src/db/clearLocalData';
 import { openLocalDatabase, resetLocalDatabase } from '../src/db/database';
+import { getStoredValue, setStoredValue } from '../src/db/keyValueStore';
 import { insertMessage, listMessages } from '../src/db/messageStore';
 import {
   DEFAULT_PRACTICE_ALL_SETTINGS,
@@ -43,19 +43,16 @@ import { loadServerlessApiKey, saveServerlessApiKey } from '../src/serverless/se
 import { DEFAULT_FSRS_CONFIG } from '../src/srs/config';
 import { openSqlJsDriver } from '../testing/sqlJsDriver';
 
+// This suite verifies the data lifecycle, so it needs the real store rather
+// than the global in-memory preference mock (jest.setup.js).
+jest.unmock('../src/db/keyValueStore');
+
 const mockedKeychain = Keychain as jest.Mocked<typeof Keychain> & {
   __resetKeychainStore: () => void;
 };
-/**
- * The shared in-memory AsyncStorage mock (jest.setup.js). Using it here keeps
- * the mock factory free of outer-const references, which matters now that
- * `clearLocalData` transitively imports the widget settings store on load.
- */
-const asyncStorage = AsyncStorage as typeof AsyncStorage & {
-  __resetAsyncStorageStore: () => void;
-};
 
 const SERVERLESS_SERVICE = 'com.elearningmobile.serverless';
+const AUTH_SERVICE = 'com.elearningmobile.auth';
 const SECRET = 'sk-or-v1-test-secret-do-not-leak';
 const AUTH_TOKEN = 'auth-token-should-not-be-cleared';
 const THEME_MODE = 'dark';
@@ -99,14 +96,14 @@ function writingOverallReview(): WritingOverallReview {
 describe('clearLocalData (TASK-094)', () => {
   beforeEach(async () => {
     mockedKeychain.__resetKeychainStore();
-    asyncStorage.__resetAsyncStorageStore();
     jest.clearAllMocks();
     resetLocalDatabase();
 
-    // Seed auth token in AsyncStorage (simulates server-mode auth)
-    await asyncStorage.setItem('auth_token', AUTH_TOKEN);
-    await asyncStorage.setItem('app.themeMode', THEME_MODE);
-    await asyncStorage.setItem('app.applicationMode', APPLICATION_MODE);
+    // Seed the keychain auth token (simulates server-mode auth) and the
+    // device preferences that clearing must preserve.
+    await Keychain.setGenericPassword('elearning-auth', AUTH_TOKEN, { service: AUTH_SERVICE });
+    await setStoredValue('app.themeMode', THEME_MODE);
+    await setStoredValue('app.applicationMode', APPLICATION_MODE);
   });
 
   it('deletes all sessions, messages and summaries', async () => {
@@ -464,15 +461,15 @@ describe('clearLocalData (TASK-094)', () => {
 
   it('does not delete authentication tokens, theme or application mode', async () => {
     // Preferences and auth state are already seeded in beforeEach.
-    const tokenBefore = await asyncStorage.getItem('auth_token');
-    expect(tokenBefore).toBe(AUTH_TOKEN);
+    const authBefore = (await Keychain.getGenericPassword({ service: AUTH_SERVICE })) || null;
+    expect(authBefore?.password).toBe(AUTH_TOKEN);
 
     await clearServerlessLocalData();
 
-    const tokenAfter = await asyncStorage.getItem('auth_token');
-    expect(tokenAfter).toBe(AUTH_TOKEN);
-    expect(await asyncStorage.getItem('app.themeMode')).toBe(THEME_MODE);
-    expect(await asyncStorage.getItem('app.applicationMode')).toBe(APPLICATION_MODE);
+    const authAfter = (await Keychain.getGenericPassword({ service: AUTH_SERVICE })) || null;
+    expect(authAfter?.password).toBe(AUTH_TOKEN);
+    await expect(getStoredValue('app.themeMode')).resolves.toBe(THEME_MODE);
+    await expect(getStoredValue('app.applicationMode')).resolves.toBe(APPLICATION_MODE);
   });
 
   it('is transactional: partial failure leaves no orphaned state', async () => {

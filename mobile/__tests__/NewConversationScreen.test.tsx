@@ -12,7 +12,6 @@
  * — never OpenRouter or the backend.
  */
 
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
@@ -434,14 +433,10 @@ describe('serverless creation honors the configured provider (TASK-AUDIT-013/019
 
   it('routes serverless topic generation through the selected provider, not OpenRouter', async () => {
     const fetchSpy = jest.spyOn(globalThis, 'fetch');
-    const asyncStorage = AsyncStorage as jest.Mocked<typeof AsyncStorage> & {
-      __resetAsyncStorageStore: () => void;
-    };
     const keychain = Keychain as jest.Mocked<typeof Keychain> & {
       __resetKeychainStore: () => void;
     };
     keychain.__resetKeychainStore();
-    asyncStorage.__resetAsyncStorageStore();
     mockedNativeDriver.__resetLocalDriver();
     resetLocalDatabase();
 
@@ -480,7 +475,6 @@ describe('serverless creation honors the configured provider (TASK-AUDIT-013/019
     expect(mockedSessions.createSession).not.toHaveBeenCalled();
 
     keychain.__resetKeychainStore();
-    asyncStorage.__resetAsyncStorageStore();
     mockedNativeDriver.__resetLocalDriver();
     resetLocalDatabase();
   });

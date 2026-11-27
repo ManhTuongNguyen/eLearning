@@ -3,10 +3,10 @@
  * (SPEC TASK-093, TASK-AUDIT-013; serverless mode).
  *
  * Keys are held only in the device keychain/keystore via
- * react-native-keychain. They must NEVER be written to local SQLite or
- * AsyncStorage, and they must NEVER appear in logs. Model selection lives
- * next to the keys in the serverless settings table because that data is
- * not sensitive.
+ * react-native-keychain. They must NEVER be written to local SQLite or any
+ * plaintext preference store, and they must NEVER appear in logs. Model
+ * selection lives next to the keys in the serverless settings table because
+ * that data is not sensitive.
  *
  * Each supported provider gets its own keychain namespace so keys cannot
  * overwrite each other (and so Android's one-credential-per-service model

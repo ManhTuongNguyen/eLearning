@@ -5,10 +5,9 @@
  * today” until a non-draft entry exists for the current local day. Counts are
  * refreshed on focus; a local database failure never takes down Home.
  */
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
-
 import type { SqlDriver } from '../src/db/driver';
+import * as keyValueStore from '../src/db/keyValueStore';
 import { migrateDatabase } from '../src/db/migrations';
 import { createWritingEntry } from '../src/db/writingRepository';
 import { ModeProvider } from '../src/mode/ModeContext';
@@ -21,32 +20,12 @@ import { openSqlJsDriver } from '../testing/sqlJsDriver';
 
 let db: SqlDriver;
 
-jest.mock('../src/db/database', () => {
-  const actualMigrations = jest.requireActual('../src/db/migrations').migrateDatabase;
-  const handle: { db: SqlDriver; migrated: boolean } = {
-    db: undefined as never,
-    migrated: false,
-  };
-  return {
-    getLocalDatabase: jest.fn(async () => {
-      if (!handle.migrated) {
-        await actualMigrations(handle.db);
-        handle.migrated = true;
-      }
-      return handle.db;
-    }),
-    resetLocalDatabase: jest.fn(),
-    __setDriver: (driver: SqlDriver) => {
-      handle.db = driver;
-      handle.migrated = false;
-    },
-  };
-});
+jest.mock('../src/db/database', () =>
+  require('../testing/mockLocalDatabase').createDatabaseModuleMock(),
+);
 
 const database = jest.mocked(require('../src/db/database'));
-const asyncStorage = AsyncStorage as jest.Mocked<typeof AsyncStorage> & {
-  __resetAsyncStorageStore: () => void;
-};
+const getStoredValueSpy = jest.spyOn(keyValueStore, 'getStoredValue');
 
 const navigate = jest.fn();
 let listeners: Record<string, (() => void)[]> = {};
@@ -86,7 +65,7 @@ async function renderHome(mode: 'server' | 'serverless') {
     </ModeProvider>,
   );
   await waitFor(() => {
-    expect(AsyncStorage.getItem).toHaveBeenCalledWith('app.applicationMode');
+    expect(getStoredValueSpy).toHaveBeenCalledWith('app.applicationMode');
   });
   await act(async () => {});
   return { view, props };
@@ -96,7 +75,6 @@ beforeEach(async () => {
   jest.clearAllMocks();
   navigate.mockReset();
   listeners = {};
-  asyncStorage.__resetAsyncStorageStore();
   db = await openSqlJsDriver();
   database.__setDriver(db);
   await migrateDatabase(db);

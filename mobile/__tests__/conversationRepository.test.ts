@@ -331,11 +331,11 @@ describe('default database wiring (TASK-082)', () => {
   });
 
   test('the repository resolves the shared auto-initialized database by default', async () => {
-    const sqliteStorage = jest.requireMock('react-native-sqlite-storage');
+    const sqlite = jest.requireMock('@op-engineering/op-sqlite');
     const repo = new LocalConversationRepository();
 
     await expect(repo.readSession(1)).resolves.toBeNull();
 
-    expect(sqliteStorage.default.openDatabase).toHaveBeenCalledTimes(1);
+    expect(sqlite.open).toHaveBeenCalledTimes(1);
   });
 });

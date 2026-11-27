@@ -1,13 +1,13 @@
 /**
  * Persistence for the visual theme preference (SPEC TASK-044).
  *
- * A tiny non-secret enum stored in plain AsyncStorage (the same seam as the
- * application mode and the grammar toggle), because it applies in BOTH
- * modes. Missing, corrupted or unreadable values fall back deterministically
- * to 'system', so a fresh install (or a wiped store) keeps tracking the OS
- * preference instead of failing startup.
+ * A tiny non-secret enum stored in the shared local SQLite database
+ * (`app_key_values`, via op-sqlite), because it applies in BOTH modes. Missing,
+ * corrupted or unreadable values fall back deterministically to 'system', so a
+ * fresh install (or a wiped store) keeps tracking the OS preference instead of
+ * failing startup.
  */
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getStoredValue, setStoredValue } from '../db/keyValueStore';
 
 import type { ThemeMode } from '../theme/ThemeContext';
 
@@ -23,13 +23,13 @@ export function parseThemeMode(raw: string): ThemeMode {
 }
 
 export async function saveThemeMode(mode: ThemeMode): Promise<void> {
-  await AsyncStorage.setItem(THEME_STORAGE_KEY, mode);
+  await setStoredValue(THEME_STORAGE_KEY, mode);
 }
 
 /** Load the persisted theme; absent/invalid values resolve to the default. */
 export async function loadThemeMode(): Promise<ThemeMode> {
   try {
-    const raw = await AsyncStorage.getItem(THEME_STORAGE_KEY);
+    const raw = await getStoredValue(THEME_STORAGE_KEY);
     if (raw === null) {
       return DEFAULT_THEME_MODE;
     }

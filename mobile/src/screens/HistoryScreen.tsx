@@ -498,7 +498,7 @@ export function HistoryScreen({ navigation }: Props) {
                 testID="history-load-more">
                 <Text style={styles.loadMoreText}>{loadingMore ? 'Loading…' : 'Load more'}</Text>
               </Pressable>
-            ) : null
+            ) : undefined
           }
           testID="history-list"
         />

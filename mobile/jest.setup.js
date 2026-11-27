@@ -112,70 +112,123 @@ jest.mock('@react-native-community/slider', () => {
 });
 
 /**
- * react-native-sqlite-storage mock (local serverless database, TASK-081).
+ * @op-engineering/op-sqlite mock (local database, TASK-081).
  *
- * Records every executed statement against a shared statement log so tests
- * can assert calls made through the native driver seam. Tests that need real
- * SQL semantics inject the sql.js-backed driver instead
+ * Records every executed statement against a shared statement log so tests can
+ * assert calls made through the native driver seam. Tests that need real SQL
+ * semantics inject the sql.js-backed driver instead
  * (testing/sqlJsDriver.ts) and never rely on this mock's results.
+ *
+ * Device preferences now live in SQLite (src/db/keyValueStore.ts, table
+ * `app_key_values`) instead of AsyncStorage, so this mock also gives that one
+ * table real in-memory semantics. That keeps the many tests that merely save
+ * and restore the application mode or theme working without wiring a sql.js
+ * database per file; tests that need the full schema still inject sql.js.
  */
 const mockSqliteStatements = [];
+const mockKeyValueRows = new Map();
 
-jest.mock('react-native-sqlite-storage', () => {
-  const makeResultSet = () => ({
-    rows: { raw: () => [], length: 0 },
-    rowsAffected: 0,
-    insertId: null,
+/**
+ * Apply the tiny SQL subset the key/value store issues. Returns null for any
+ * other statement so the generic empty-result path handles it.
+ */
+function mockRunKeyValueStatement(sql, params) {
+  const normalized = String(sql).replace(/\s+/g, ' ').trim().toLowerCase();
+  const key = params && params.length > 0 ? String(params[0]) : '';
+
+  if (normalized.startsWith('select value from app_key_values where key')) {
+    return {
+      rows: mockKeyValueRows.has(key) ? [{ value: mockKeyValueRows.get(key) }] : [],
+      rowsAffected: 0,
+      insertId: null,
+    };
+  }
+  if (normalized.startsWith('insert or replace into app_key_values')) {
+    mockKeyValueRows.set(key, String(params[1]));
+    return { rows: [], rowsAffected: 1, insertId: null };
+  }
+  if (normalized.startsWith('delete from app_key_values')) {
+    const removed = mockKeyValueRows.delete(key);
+    return { rows: [], rowsAffected: removed ? 1 : 0, insertId: null };
+  }
+  return null;
+}
+
+jest.mock('@op-engineering/op-sqlite', () => {
+  const makeResult = (sql, params) =>
+    mockRunKeyValueStatement(sql, params) ?? { rows: [], rowsAffected: 0, insertId: null };
+
+  const makeExecutor = () => ({
+    execute: jest.fn(async (sql, params) => {
+      mockSqliteStatements.push({ sql, params });
+      return makeResult(sql, params);
+    }),
   });
 
   const makeDatabase = () => ({
-    executeSql: jest.fn(async (sql, params) => {
-      mockSqliteStatements.push({ sql, params });
-      return [makeResultSet()];
+    ...makeExecutor(),
+    transaction: jest.fn(async work => {
+      await work({
+        ...makeExecutor(),
+        commit: jest.fn(),
+        rollback: jest.fn(),
+      });
     }),
-    close: jest.fn(async () => undefined),
+    close: jest.fn(),
+    closeAsync: jest.fn(async () => undefined),
   });
 
   return {
-    __esModule: true,
-    default: {
-      enablePromise: jest.fn(),
-      openDatabase: jest.fn(async () => makeDatabase()),
-    },
+    open: jest.fn(() => makeDatabase()),
+    IOS_DOCUMENT_PATH: '/mock-ios-documents',
+    IOS_LIBRARY_PATH: '/mock-ios-library',
+    ANDROID_DATABASE_PATH: '/mock-android-databases',
+    ANDROID_FILES_PATH: '/mock-android-files',
+    ANDROID_EXTERNAL_FILES_PATH: null,
     __resetSqliteStatementLog: () => {
       mockSqliteStatements.length = 0;
+    },
+    __resetKeyValueStore: () => {
+      mockKeyValueRows.clear();
     },
   };
 });
 
 /**
- * In-memory AsyncStorage mock (mode flag persistence, SPEC TASK-080).
+ * Global in-memory mock of `src/db/keyValueStore` (device preferences).
  *
- * Like the keychain store below, the backing Map lives OUTSIDE the mock
- * factory so it survives jest.resetModules(), mirroring device storage
- * across an application restart. __resetAsyncStorageStore() clears it
- * between tests.
+ * Preferences are cross-cutting: the application-mode and theme providers read
+ * them on every mount, so tests focused on other database seams should not have
+ * to stub them. Defining the mock here keeps individual test files free of a
+ * repeated `jest.mock('../src/db/keyValueStore', ...)` block while preserving
+ * the production contract (get/set/remove). Tests that exercise the real SQL
+ * store call `jest.unmock('../src/db/keyValueStore')`.
+ *
+ * The backing Map lives outside the factory (babel allows `mock`-prefixed
+ * out-of-scope references) so it survives jest.resetModules(), mirroring device
+ * storage across an application restart. __resetKeyValueStore() clears it
+ * between tests (see jest.afterEnv.js).
  */
-const mockAsyncStorageStore = new Map();
+const mockPreferenceRows = new Map();
 
-jest.mock('@react-native-async-storage/async-storage', () => {
-  const store = mockAsyncStorageStore;
+jest.mock('./src/db/keyValueStore', () => {
+  const actual = jest.requireActual('./src/db/keyValueStore');
+  const read = key =>
+    mockPreferenceRows.has(String(key)) ? mockPreferenceRows.get(String(key)) : null;
 
   return {
-    __esModule: true,
-    default: {
-      setItem: jest.fn(async (key, value) => {
-        store.set(String(key), String(value));
-        return null;
-      }),
-      getItem: jest.fn(async key => (store.has(String(key)) ? store.get(String(key)) : null)),
-      removeItem: jest.fn(async key => {
-        store.delete(String(key));
-        return null;
-      }),
-      __resetAsyncStorageStore: () => {
-        store.clear();
-      },
+    // Keep the real low-level SQL helpers (`readKeyValue` & co.) available for
+    // the explicit SQL tests; only the database-backed accessors are faked.
+    ...actual,
+    getStoredValue: jest.fn(async key => read(key)),
+    setStoredValue: jest.fn(async (key, value) => {
+      mockPreferenceRows.set(String(key), String(value));
+    }),
+    removeStoredValue: jest.fn(async key => {
+      mockPreferenceRows.delete(String(key));
+    }),
+    __resetKeyValueStore: () => {
+      mockPreferenceRows.clear();
     },
   };
 });

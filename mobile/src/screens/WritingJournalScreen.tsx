@@ -950,7 +950,7 @@ export function WritingJournalScreen({ navigation }: WritingJournalScreenProps) 
                       testID="writing-journal-loading-more"
                     />
                   </View>
-                ) : null
+                ) : undefined
               }
               contentContainerStyle={styles.listContent}
               testID="writing-journal-list"

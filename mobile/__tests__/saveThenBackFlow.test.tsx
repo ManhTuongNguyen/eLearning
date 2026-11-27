@@ -15,7 +15,6 @@
  * storage/catalog seams (no network, no keychain).
  */
 
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { NavigationContainer } from '@react-navigation/native';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { BackHandler } from 'react-native';
@@ -38,9 +37,6 @@ jest.mock('../src/serverless/modelCatalog');
 const mockedStorage = jest.mocked(secureStorage);
 const mockedSettings = jest.mocked(serverlessSettings);
 const mockedCatalog = jest.mocked(modelCatalog);
-const asyncStorage = AsyncStorage as jest.Mocked<typeof AsyncStorage> & {
-  __resetAsyncStorageStore: () => void;
-};
 
 /** Hardware-back handlers registered by mounted navigation containers. */
 let hardwareBackHandlers: Array<() => boolean> = [];
@@ -56,7 +52,6 @@ beforeAll(() => {
 });
 
 beforeEach(async () => {
-  asyncStorage.__resetAsyncStorageStore();
   jest.clearAllMocks();
   hardwareBackHandlers = [];
   mockedStorage.loadTokens.mockResolvedValue(null);

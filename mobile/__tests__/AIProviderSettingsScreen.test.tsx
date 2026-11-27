@@ -21,7 +21,6 @@
  * save stays on the editor with the inline error and never navigates.
  */
 
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, render, screen, userEvent, waitFor, within } from '@testing-library/react-native';
 
 import { ModeProvider } from '../src/mode/ModeContext';
@@ -36,8 +35,11 @@ import * as serverlessSettings from '../src/serverless/settings';
 import type { ModelInfo } from '../src/serverless/types';
 import { lightColors } from '../src/theme/colors';
 import { ThemeProvider } from '../src/theme/ThemeContext';
+import { resetLocalTestDatabase } from '../testing/mockLocalDatabase';
 
-jest.mock('../src/db/database');
+jest.mock('../src/db/database', () =>
+  require('../testing/mockLocalDatabase').createDatabaseModuleMock(),
+);
 jest.mock('../src/serverless/settings');
 // Only the two network/persistence seams are mocked; the staleness helpers
 // stay real so the catalog card's TASK-AUDIT-017 states run genuine logic.
@@ -57,9 +59,6 @@ const mockedSaveConfig = jest.mocked(serverlessSettings.saveServerlessConfig);
 const mockedGetCached = jest.mocked(modelCatalog.getCachedModelCatalog);
 const mockedRefresh = jest.mocked(modelCatalog.refreshModelCatalog);
 const mockedListProviderModels = jest.mocked(providerRegistry.listProviderModels);
-const asyncStorage = AsyncStorage as jest.Mocked<typeof AsyncStorage> & {
-  __resetAsyncStorageStore: () => void;
-};
 
 // One configured userEvent instance; its internal act handling drives
 // deterministic commits across every interaction below.
@@ -135,8 +134,8 @@ async function renderSettledScreen(): Promise<AIProviderSettingsScreenProps> {
 }
 
 beforeEach(async () => {
-  asyncStorage.__resetAsyncStorageStore();
   jest.clearAllMocks();
+  resetLocalTestDatabase();
   // Defaults describe a fresh unconfigured device on the historic default
   // provider with no cached catalog; tests override through the seams. The
   // editor only operates in serverless mode (TASK-AUDIT-016), so the shared
@@ -416,7 +415,11 @@ describe('model catalog refresh', () => {
     // Discovery is keyless (TASK-AUDIT-004): no key configured or sent.
     expect(mockedListProviderModels).toHaveBeenCalledTimes(1);
     expect(mockedListProviderModels).toHaveBeenCalledWith('openrouter', { apiKey: undefined });
-    expect(mockedRefresh).toHaveBeenCalledWith(undefined, expect.any(Function), 'openrouter');
+    expect(mockedRefresh).toHaveBeenCalledWith(
+      expect.any(Object),
+      expect.any(Function),
+      'openrouter',
+    );
     // Catalog source labels stay intact after refresh.
     expect(screen.queryByTestId('ai-provider-models-empty')).toBeNull();
   });

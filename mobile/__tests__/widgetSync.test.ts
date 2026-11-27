@@ -7,7 +7,6 @@
  * the word database, serverless rebuilding honours the configured scope, a
  * bridge or DB failure is swallowed, and a burst of calls coalesces.
  */
-import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import type { SqlDriver, SqlExecutor, SqlParam, SqlResult } from '../src/db/driver';
 import { migrateDatabase } from '../src/db/migrations';
@@ -23,9 +22,6 @@ import {
   type WidgetBridge,
 } from '../src/widget/widgetSync';
 import { openSqlJsDriver } from '../testing/sqlJsDriver';
-
-type AnyAsyncStorage = typeof AsyncStorage & { __resetAsyncStorageStore: () => void };
-const asyncStorage = AsyncStorage as AnyAsyncStorage;
 
 function fakeBridge(): { bridge: WidgetBridge; snapshots: WidgetSnapshot[] } {
   const snapshots: WidgetSnapshot[] = [];
@@ -69,7 +65,6 @@ function countingDriver(db: SqlDriver): { driver: SqlDriver; reads: () => number
 }
 
 beforeEach(() => {
-  asyncStorage.__resetAsyncStorageStore();
   __resetWordWidgetSyncForTests();
   jest.clearAllMocks();
 });

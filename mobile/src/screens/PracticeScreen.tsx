@@ -31,6 +31,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  type TextInputInstance,
   View,
 } from 'react-native';
 
@@ -586,7 +587,7 @@ export function PracticeScreen({ navigation }: PracticeScreenProps) {
   // Sliding window of recent answers, handed back to the generator so the
   // same number/letter never shows up twice in a row.
   const [recentAnswers, setRecentAnswers] = useState<string[]>([]);
-  const answerInputRef = useRef<TextInput>(null);
+  const answerInputRef = useRef<TextInputInstance>(null);
 
   // Latest-ref seams (the app's TASK-048 gotcha pattern): speak/stop and the
   // current question read fresh values from stable callbacks, so screens and

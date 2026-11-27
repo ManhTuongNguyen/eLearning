@@ -1,15 +1,15 @@
 /**
  * Persistence for the home-screen word widget preferences (TASK-WW-001).
  *
- * The widget snapshot is a **derived view** of the existing word bank, never a
- * second database: settings live in plain AsyncStorage and the snapshot is
- * rebuilt from SQLite whenever data changes. No schema migration is involved.
+ * The widget snapshot is a **derived view** of the existing word bank: settings
+ * live in the local SQLite key/value table (`app_key_values`) and the snapshot
+ * is rebuilt from SQLite whenever data changes.
  *
  * Following the same policy as the TTS and application-mode stores, missing,
  * corrupted or unreadable values fall back deterministically to the defaults
  * instead of throwing, so a bad preference can never break widget syncing.
  */
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getStoredValue, removeStoredValue, setStoredValue } from '../db/keyValueStore';
 import type { WidgetScope, WidgetSettings } from './types';
 import { WIDGET_ALLOWED_REFRESH_MINUTES, WIDGET_DEFAULT_REFRESH_MINUTES } from './types';
 
@@ -93,16 +93,13 @@ export function normalizeWidgetSettings(raw: unknown): WidgetSettings {
 
 /** Persist the preferences; the stored value is normalized first. */
 export async function saveWidgetSettings(settings: WidgetSettings): Promise<void> {
-  await AsyncStorage.setItem(
-    WIDGET_SETTINGS_KEY,
-    JSON.stringify(normalizeWidgetSettings(settings)),
-  );
+  await setStoredValue(WIDGET_SETTINGS_KEY, JSON.stringify(normalizeWidgetSettings(settings)));
 }
 
 /** Load the persisted preferences; anything invalid resolves to defaults. */
 export async function loadWidgetSettings(): Promise<WidgetSettings> {
   try {
-    const raw = await AsyncStorage.getItem(WIDGET_SETTINGS_KEY);
+    const raw = await getStoredValue(WIDGET_SETTINGS_KEY);
     if (raw === null) {
       return { ...DEFAULT_WIDGET_SETTINGS };
     }
@@ -115,7 +112,7 @@ export async function loadWidgetSettings(): Promise<WidgetSettings> {
 /** Remove stored preferences (used by local-data clearing flows). */
 export async function clearWidgetSettings(): Promise<void> {
   try {
-    await AsyncStorage.removeItem(WIDGET_SETTINGS_KEY);
+    await removeStoredValue(WIDGET_SETTINGS_KEY);
   } catch {
     // Removing an absent/unreadable entry is not an error.
   }

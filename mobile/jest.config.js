@@ -1,6 +1,9 @@
 module.exports = {
-  preset: 'react-native',
+  // React Native 0.88 no longer ships a jest preset inside `react-native`;
+  // it is published separately, so `preset: 'react-native'` no longer resolves.
+  preset: '@react-native/jest-preset',
   setupFiles: ['./jest.setup.js'],
+  setupFilesAfterEnv: ['./jest.afterEnv.js'],
   // @react-navigation ships untranspiled ESM; transform it (pnpm-aware).
   // react-native-svg and its lucide consumers are resolved through their
   // react-native/ESM entries in some cases, so they must be transformed too

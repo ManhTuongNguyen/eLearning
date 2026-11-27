@@ -82,8 +82,8 @@ describe('writing schema (TASK-WJ-002)', () => {
     const db = await openSqlJsDriver();
     await migrateDatabase(db);
 
-    expect(SCHEMA_VERSION).toBe(15);
-    expect(await userVersion(db)).toBe(15);
+    expect(SCHEMA_VERSION).toBe(16);
+    expect(await userVersion(db)).toBe(16);
 
     const tables = await tableNames(db);
     for (const table of WRITING_TABLES) {
@@ -106,7 +106,7 @@ describe('writing schema (TASK-WJ-002)', () => {
 
     await migrateDatabase(db);
 
-    expect(await userVersion(db)).toBe(15);
+    expect(await userVersion(db)).toBe(16);
     const kept = await db.execute("SELECT value FROM settings WHERE key = 'kept'");
     expect(kept.rows[0]?.value).toBe('yes');
     const tables = await tableNames(db);

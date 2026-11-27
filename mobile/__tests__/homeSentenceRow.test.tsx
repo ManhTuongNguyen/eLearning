@@ -7,10 +7,9 @@
  * server mode.
  */
 
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
-
 import type { SqlDriver } from '../src/db/driver';
+import * as keyValueStore from '../src/db/keyValueStore';
 import { migrateDatabase } from '../src/db/migrations';
 import {
   countDueSentences,
@@ -26,25 +25,12 @@ import { openSqlJsDriver } from '../testing/sqlJsDriver';
 
 let db: SqlDriver;
 
-jest.mock('../src/db/database', () => {
-  const actualMigrations = jest.requireActual('../src/db/migrations').migrateDatabase;
-  const handle: { db: SqlDriver } = { db: undefined as never };
-  return {
-    getLocalDatabase: jest.fn(async () => {
-      await actualMigrations(handle.db);
-      return handle.db;
-    }),
-    resetLocalDatabase: jest.fn(),
-    __setDriver: (driver: SqlDriver) => {
-      handle.db = driver;
-    },
-  };
-});
+jest.mock('../src/db/database', () =>
+  require('../testing/mockLocalDatabase').createDatabaseModuleMock(),
+);
 
 const database = jest.mocked(require('../src/db/database'));
-const asyncStorage = AsyncStorage as jest.Mocked<typeof AsyncStorage> & {
-  __resetAsyncStorageStore: () => void;
-};
+const getStoredValueSpy = jest.spyOn(keyValueStore, 'getStoredValue');
 
 const navigate = jest.fn();
 let listeners: Record<string, (() => void)[]> = {};
@@ -91,7 +77,7 @@ async function renderHome(mode: 'server' | 'serverless', props: HomeScreenProps 
   );
   // Let ModeProvider restore the persisted mode before asserting row gating.
   await waitFor(() => {
-    expect(AsyncStorage.getItem).toHaveBeenCalledWith('app.applicationMode');
+    expect(getStoredValueSpy).toHaveBeenCalledWith('app.applicationMode');
   });
   await act(async () => {});
   return { view, props };
@@ -128,7 +114,6 @@ beforeEach(() => {
   jest.clearAllMocks();
   navigate.mockReset();
   listeners = {};
-  asyncStorage.__resetAsyncStorageStore();
 });
 
 afterEach(() => {

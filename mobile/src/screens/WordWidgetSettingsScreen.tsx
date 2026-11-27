@@ -12,7 +12,7 @@
  * snapshot stays the single derived view of the word bank.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ScrollView } from 'react-native';
+import type { ScrollViewInstance } from 'react-native';
 import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { Icon } from '../components/Icon';
 import {
@@ -624,7 +624,7 @@ export function WordWidgetSettingsScreen({ navigation, route }: WordWidgetSettin
   // Every change commits in order, so a quick burst cannot save a stale
   // settings object on top of a newer one.
   const commitChain = useRef<Promise<void>>(Promise.resolve());
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const scopeOffset = useRef<number | null>(null);
   const focusScope = route.params?.focus === 'scope';
 

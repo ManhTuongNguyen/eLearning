@@ -35,20 +35,9 @@ import { openSqlJsDriver } from '../testing/sqlJsDriver';
 /** A sql.js database wired through the mocked getLocalDatabase. */
 let db: SqlDriver;
 
-jest.mock('../src/db/database', () => {
-  const actualMigrations = jest.requireActual('../src/db/migrations').migrateDatabase;
-  const handle: { db: SqlDriver } = { db: undefined as never };
-  return {
-    getLocalDatabase: jest.fn(async () => {
-      await actualMigrations(handle.db);
-      return handle.db;
-    }),
-    resetLocalDatabase: jest.fn(),
-    __setDriver: (driver: SqlDriver) => {
-      handle.db = driver;
-    },
-  };
-});
+jest.mock('../src/db/database', () =>
+  require('../testing/mockLocalDatabase').createDatabaseModuleMock(),
+);
 
 jest.mock('../src/serverless/settings', () => ({
   loadServerlessConfig: jest.fn(),

@@ -7,7 +7,6 @@
  * descriptions wrap instead of being squeezed.
  */
 
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import { ModeProvider } from '../src/mode/ModeContext';
 import { saveApplicationMode } from '../src/mode/modeStorage';
@@ -16,10 +15,6 @@ import { saveThemeMode } from '../src/preferences/theme';
 import { HomeScreen } from '../src/screens/HomeScreen';
 import { darkColors, lightColors } from '../src/theme/colors';
 import { ThemeProvider } from '../src/theme/ThemeContext';
-
-const asyncStorage = AsyncStorage as jest.Mocked<typeof AsyncStorage> & {
-  __resetAsyncStorageStore: () => void;
-};
 
 interface JsonNode {
   type?: string;
@@ -119,9 +114,7 @@ async function renderHome(props: HomeScreenProps = homeProps()) {
   return { view, props };
 }
 
-beforeEach(() => {
-  asyncStorage.__resetAsyncStorageStore();
-});
+beforeEach(() => {});
 
 describe('Home hub icons', () => {
   it('renders a leading icon on every row', async () => {

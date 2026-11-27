@@ -635,6 +635,24 @@ const MIGRATION_015: readonly string[] = [
 ];
 
 /**
+ * v16 — device-wide key/value preferences (replaces AsyncStorage).
+ *
+ * Small non-secret preferences that used to be written to AsyncStorage (theme,
+ * application mode, TTS, widget settings, practice modes) now share the one
+ * local SQLite database. This table is intentionally separate from `settings`:
+ * "clear local data" wipes serverless `settings` but must preserve device
+ * preferences, so the two have different lifecycles. Secrets (API keys and auth
+ * tokens) never live here; they stay in the keychain.
+ */
+const MIGRATION_016: readonly string[] = [
+  `CREATE TABLE app_key_values (
+      key TEXT PRIMARY KEY NOT NULL,
+      value TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+   )`,
+];
+
+/**
  * Ordered migration list; length is the current schema version. Append new
  * entries — never edit shipped ones.
  */
@@ -654,6 +672,7 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
   MIGRATION_013,
   MIGRATION_014,
   MIGRATION_015,
+  MIGRATION_016,
 ];
 
 export const SCHEMA_VERSION: number = MIGRATIONS.length;

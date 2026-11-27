@@ -1,10 +1,9 @@
 /**
  * Speech settings persistence tests (TASK-TTS-001): preferences round-trip
- * through AsyncStorage, corrupted/absent values fall back to defaults, and
- * clamping keeps rate/pitch/latency inside their bounds.
+ * through the local SQLite key/value store, corrupted/absent values fall back
+ * to defaults, and clamping keeps rate/pitch/latency inside their bounds.
  */
-import AsyncStorage from '@react-native-async-storage/async-storage';
-
+import { setStoredValue } from '../src/db/keyValueStore';
 import {
   clearSpeechPreferences,
   loadSpeechPreferences,
@@ -16,13 +15,9 @@ import {
   normalizeSpeechPreferences,
 } from '../src/tts/types';
 
-const asyncStorage = AsyncStorage as jest.Mocked<typeof AsyncStorage> & {
-  __resetAsyncStorageStore: () => void;
-};
-
 describe('speechSettings persistence', () => {
   beforeEach(() => {
-    asyncStorage.__resetAsyncStorageStore();
+    jest.clearAllMocks();
   });
 
   it('resolves defaults when nothing was stored', async () => {
@@ -43,12 +38,12 @@ describe('speechSettings persistence', () => {
   });
 
   it('falls back to defaults for corrupted JSON', async () => {
-    await AsyncStorage.setItem('app.speechPreferences', '{not json');
+    await setStoredValue('app.speechPreferences', '{not json');
     await expect(loadSpeechPreferences()).resolves.toEqual(DEFAULT_SPEECH_PREFERENCES);
   });
 
   it('normalizes corrupt fields of a stored record field by field', async () => {
-    await AsyncStorage.setItem(
+    await setStoredValue(
       'app.speechPreferences',
       JSON.stringify({
         engine: 'holographic',

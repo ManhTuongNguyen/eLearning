@@ -6,7 +6,6 @@
  * The database is the in-memory sql.js driver; the native sync is a fake
  * bridge so no device is required.
  */
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import type { SqlDriver } from '../src/db/driver';
@@ -36,20 +35,9 @@ import { openSqlJsDriver } from '../testing/sqlJsDriver';
 
 let db: SqlDriver;
 
-jest.mock('../src/db/database', () => {
-  const actualMigrations = jest.requireActual('../src/db/migrations').migrateDatabase;
-  const handle: { db: SqlDriver } = { db: undefined as never };
-  return {
-    getLocalDatabase: jest.fn(async () => {
-      await actualMigrations(handle.db);
-      return handle.db;
-    }),
-    resetLocalDatabase: jest.fn(),
-    __setDriver: (driver: SqlDriver) => {
-      handle.db = driver;
-    },
-  };
-});
+jest.mock('../src/db/database', () =>
+  require('../testing/mockLocalDatabase').createDatabaseModuleMock(),
+);
 
 jest.mock('../src/widget/widgetSync', () => ({
   nativeWidgetBridge: { syncSnapshot: jest.fn() },
@@ -63,9 +51,6 @@ jest.mock('../src/widget/nativeWidget', () => ({
 const database = jest.mocked(require('../src/db/database'));
 const mockedSync = jest.mocked(syncWordWidget);
 const mockedPin = jest.mocked(requestPinWordWidget);
-const asyncStorage = AsyncStorage as typeof AsyncStorage & {
-  __resetAsyncStorageStore(): void;
-};
 
 const navigate = jest.fn();
 const goBack = jest.fn();
@@ -167,7 +152,6 @@ async function waitForCommit(count = 1) {
 
 beforeEach(async () => {
   jest.clearAllMocks();
-  asyncStorage.__resetAsyncStorageStore();
   db = await openSqlJsDriver();
   await migrateDatabase(db);
   database.__setDriver(db);
@@ -221,7 +205,6 @@ describe('WordWidgetSettingsScreen — preview', () => {
   });
 
   test('shows the empty state with a word-bank link when no word is eligible', async () => {
-    await asyncStorage.__resetAsyncStorageStore();
     const emptyDb = await openSqlJsDriver();
     await migrateDatabase(emptyDb);
     database.__setDriver(emptyDb);

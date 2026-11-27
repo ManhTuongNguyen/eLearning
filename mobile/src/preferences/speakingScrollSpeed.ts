@@ -1,16 +1,17 @@
 /**
  * Persistence for the speaking-practice karaoke scroll speed.
  *
- * A small non-secret numeric preference stored in plain AsyncStorage (the
- * same seam as the grammar auto-check flag). The control lives on the
- * Settings screen (not inside the practice flow), so the practice screen
- * only ever READS the value when it enters the karaoke view.
+ * A small non-secret numeric preference stored in the shared local SQLite
+ * database (`app_key_values`, via op-sqlite) — the same seam as the grammar
+ * auto-check flag. The control lives on the Settings screen (not inside the
+ * practice flow), so the practice screen only ever READS the value when it
+ * enters the karaoke view.
  *
  * Stored values are clamped into the supported range: a corrupted or
  * out-of-range entry can never wedge the teleprompter at an unreadable
  * or infinite speed — it deterministically falls back into range.
  */
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getStoredValue, setStoredValue } from '../db/keyValueStore';
 
 const SCROLL_SPEED_STORAGE_KEY = 'app.speakingScrollSpeedPxPerS';
 
@@ -32,7 +33,7 @@ export function clampScrollSpeed(value: number): number {
 /** Read the persisted speed; missing or unreadable values fall back to the default. */
 export async function loadSpeakingScrollSpeed(): Promise<number> {
   try {
-    const raw = await AsyncStorage.getItem(SCROLL_SPEED_STORAGE_KEY);
+    const raw = await getStoredValue(SCROLL_SPEED_STORAGE_KEY);
     if (raw === null) {
       return SPEED_DEFAULT_PX_PER_S;
     }
@@ -44,5 +45,5 @@ export async function loadSpeakingScrollSpeed(): Promise<number> {
 
 /** Persist the speed (clamped into range). */
 export async function saveSpeakingScrollSpeed(speed: number): Promise<void> {
-  await AsyncStorage.setItem(SCROLL_SPEED_STORAGE_KEY, String(clampScrollSpeed(speed)));
+  await setStoredValue(SCROLL_SPEED_STORAGE_KEY, String(clampScrollSpeed(speed)));
 }

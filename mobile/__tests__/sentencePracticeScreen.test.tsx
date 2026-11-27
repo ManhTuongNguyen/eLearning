@@ -9,7 +9,6 @@
  * the caught-up empty state.
  */
 
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { Keyboard } from 'react-native';
 
@@ -32,25 +31,11 @@ import { openSqlJsDriver } from '../testing/sqlJsDriver';
 
 let db: SqlDriver;
 
-jest.mock('../src/db/database', () => {
-  const actualMigrations = jest.requireActual('../src/db/migrations').migrateDatabase;
-  const handle: { db: SqlDriver } = { db: undefined as never };
-  return {
-    getLocalDatabase: jest.fn(async () => {
-      await actualMigrations(handle.db);
-      return handle.db;
-    }),
-    resetLocalDatabase: jest.fn(),
-    __setDriver: (driver: SqlDriver) => {
-      handle.db = driver;
-    },
-  };
-});
+jest.mock('../src/db/database', () =>
+  require('../testing/mockLocalDatabase').createDatabaseModuleMock(),
+);
 
 const database = jest.mocked(require('../src/db/database'));
-const asyncStorage = AsyncStorage as jest.Mocked<typeof AsyncStorage> & {
-  __resetAsyncStorageStore: () => void;
-};
 
 const goBack = jest.fn();
 const navigate = jest.fn();
@@ -184,7 +169,6 @@ async function answerAndCheck(
 
 beforeEach(async () => {
   jest.clearAllMocks();
-  asyncStorage.__resetAsyncStorageStore();
   goBack.mockReset();
   navigate.mockReset();
   listeners = {};

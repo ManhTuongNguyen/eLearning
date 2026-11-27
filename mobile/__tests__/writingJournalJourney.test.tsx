@@ -7,7 +7,6 @@
  * create/edit/delete → local-data clear. Only provider completion seams are
  * faked; navigation, repositories, runner orchestration and UI are real.
  */
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { NavigationContainer } from '@react-navigation/native';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
@@ -41,27 +40,9 @@ let db: SqlDriver;
 
 jest.mock('../src/auth/secureStorage');
 
-jest.mock('../src/db/database', () => {
-  const actualMigrations = jest.requireActual('../src/db/migrations').migrateDatabase;
-  const handle: { db: SqlDriver; migrated: boolean } = {
-    db: undefined as never,
-    migrated: false,
-  };
-  return {
-    getLocalDatabase: jest.fn(async () => {
-      if (!handle.migrated) {
-        await actualMigrations(handle.db);
-        handle.migrated = true;
-      }
-      return handle.db;
-    }),
-    resetLocalDatabase: jest.fn(),
-    __setDriver: (driver: SqlDriver) => {
-      handle.db = driver;
-      handle.migrated = false;
-    },
-  };
-});
+jest.mock('../src/db/database', () =>
+  require('../testing/mockLocalDatabase').createDatabaseModuleMock(),
+);
 
 jest.mock('../src/serverless/settings', () => ({
   ...jest.requireActual('../src/serverless/settings'),
@@ -89,9 +70,6 @@ const mockedSettings = jest.mocked(serverlessSettings);
 const mockedRegistry = jest.mocked(providerRegistry);
 const mockedWritingPrompt = jest.mocked(writingPromptService);
 const mockedWritingTopic = jest.mocked(writingTopicService);
-const asyncStorage = AsyncStorage as jest.Mocked<typeof AsyncStorage> & {
-  __resetAsyncStorageStore: () => void;
-};
 
 const CONFIG = {
   provider: 'openrouter' as const,
@@ -207,7 +185,6 @@ async function renderMainStack(mode: 'server' | 'serverless' = 'serverless') {
 beforeEach(async () => {
   jest.useRealTimers();
   jest.clearAllMocks();
-  asyncStorage.__resetAsyncStorageStore();
   resetWritingReviewSession();
   mockedStorage.loadTokens.mockResolvedValue(null);
   mockedSettings.loadServerlessConfig.mockResolvedValue(CONFIG);

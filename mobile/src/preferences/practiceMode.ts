@@ -3,14 +3,14 @@
  *
  * The learner can let the app pick the card shape from the sentence's schedule
  * (`auto`) or force every card to be a dictation or a recall. The preference
- * is a small non-secret string stored in plain AsyncStorage, exactly like the
- * grammar auto-check flag, because it only affects the on-device practice
- * screen.
+ * is a small non-secret string stored in the shared local SQLite database
+ * (`app_key_values`), exactly like the grammar auto-check flag, because it only
+ * affects the on-device practice screen.
  *
  * Any missing, corrupted or unreadable stored value falls back to `auto` so a
  * bad write can never leave the practice screen without a valid mode.
  */
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getStoredValue, setStoredValue } from '../db/keyValueStore';
 
 const PRACTICE_MODE_STORAGE_KEY = 'app.sentencePracticeMode';
 
@@ -30,7 +30,7 @@ export function isPracticeMode(value: unknown): value is PracticeMode {
 /** Read the persisted mode; missing or invalid values mean `auto`. */
 export async function loadPracticeMode(): Promise<PracticeMode> {
   try {
-    const raw = await AsyncStorage.getItem(PRACTICE_MODE_STORAGE_KEY);
+    const raw = await getStoredValue(PRACTICE_MODE_STORAGE_KEY);
     return isPracticeMode(raw) ? raw : DEFAULT_PRACTICE_MODE;
   } catch {
     return DEFAULT_PRACTICE_MODE;
@@ -39,5 +39,5 @@ export async function loadPracticeMode(): Promise<PracticeMode> {
 
 /** Persist the chosen mode. */
 export async function savePracticeMode(mode: PracticeMode): Promise<void> {
-  await AsyncStorage.setItem(PRACTICE_MODE_STORAGE_KEY, mode);
+  await setStoredValue(PRACTICE_MODE_STORAGE_KEY, mode);
 }

@@ -5,11 +5,12 @@
  * away from every backend transport (REST client and SSE streams).
  */
 
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Pressable, Text, View } from 'react-native';
 import { streamChatTurn } from '../src/api/chatStream';
 import { apiRequest } from '../src/api/client';
+import * as keyValueStore from '../src/db/keyValueStore';
+import { getStoredValue, removeStoredValue, setStoredValue } from '../src/db/keyValueStore';
 import { ModeProvider, useApplicationMode } from '../src/mode/ModeContext';
 import { loadApplicationMode, saveApplicationMode } from '../src/mode/modeStorage';
 import {
@@ -22,9 +23,7 @@ import type { SettingsScreenProps } from '../src/navigation/types';
 import { SettingsScreen } from '../src/screens/SettingsScreen';
 import { ThemeProvider } from '../src/theme/ThemeContext';
 
-const asyncStorage = AsyncStorage as jest.Mocked<typeof AsyncStorage> & {
-  __resetAsyncStorageStore: () => void;
-};
+const MODE_KEY = 'app.applicationMode';
 
 jest.mock('../src/auth/AuthContext', () => ({
   useAuth: () => ({
@@ -49,7 +48,7 @@ function checkedStateOf(testID: string): boolean | undefined {
 }
 
 function resetStorage() {
-  asyncStorage.__resetAsyncStorageStore();
+  return removeStoredValue(MODE_KEY);
 }
 
 /** Consumes the mode hook outside any provider, to exercise the error path. */
@@ -71,15 +70,15 @@ describe('application mode types', () => {
 });
 
 describe('modeStorage', () => {
-  beforeEach(() => {
-    resetStorage();
+  beforeEach(async () => {
+    await resetStorage();
     jest.clearAllMocks();
   });
 
-  it('round-trips a saved mode through AsyncStorage', async () => {
+  it('round-trips a saved mode through SQLite', async () => {
     await saveApplicationMode('serverless');
 
-    expect(asyncStorage.setItem).toHaveBeenCalledWith('app.applicationMode', 'serverless');
+    await expect(getStoredValue(MODE_KEY)).resolves.toBe('serverless');
     await expect(loadApplicationMode()).resolves.toBe('serverless');
   });
 
@@ -88,12 +87,12 @@ describe('modeStorage', () => {
   });
 
   it('falls back to the default for corrupted persisted values', async () => {
-    await asyncStorage.setItem('app.applicationMode', 'offline-mode');
+    await setStoredValue(MODE_KEY, 'offline-mode');
     await expect(loadApplicationMode()).resolves.toBe('serverless');
   });
 
   it('falls back to the default when reads fail', async () => {
-    (asyncStorage.getItem as jest.Mock).mockRejectedValueOnce(new Error('disk error'));
+    jest.spyOn(keyValueStore, 'getStoredValue').mockRejectedValueOnce(new Error('disk error'));
     await expect(loadApplicationMode()).resolves.toBe('serverless');
   });
 
@@ -114,7 +113,7 @@ describe('modeStorage', () => {
 
   it('stays on the default across a restart once storage is empty', async () => {
     await saveApplicationMode('serverless');
-    resetStorage();
+    await resetStorage();
 
     let revivedStorage: typeof import('../src/mode/modeStorage') | undefined;
     jest.isolateModules(() => {
@@ -275,7 +274,7 @@ describe('Settings application-mode switcher (TASK-090)', () => {
   }
 
   beforeEach(async () => {
-    asyncStorage.__resetAsyncStorageStore();
+    await resetStorage();
     jest.clearAllMocks();
     setRuntimeApplicationMode(DEFAULT_APPLICATION_MODE);
     await saveApplicationMode(DEFAULT_APPLICATION_MODE);

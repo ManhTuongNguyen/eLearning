@@ -1,4 +1,3 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createNavigationContainerRef, NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { render, screen, waitFor } from '@testing-library/react-native';
@@ -34,9 +33,6 @@ const mockedProfile = jest.mocked(profileApi);
 const mockedStorage = jest.mocked(secureStorage);
 const mockedGetDb = jest.mocked(getLocalDatabase);
 const mockedGetLocalProfile = jest.mocked(profileStore.getLearningProfile);
-const asyncStorage = AsyncStorage as jest.Mocked<typeof AsyncStorage> & {
-  __resetAsyncStorageStore: () => void;
-};
 
 function flattenStyle(style: unknown): Record<string, unknown> {
   const entries = Array.isArray(style) ? style : [style];
@@ -75,7 +71,6 @@ async function enterServerlessMode() {
 }
 
 beforeEach(() => {
-  asyncStorage.__resetAsyncStorageStore();
   jest.clearAllMocks();
   mockedStorage.loadTokens.mockResolvedValue({ access: 'token-a', refresh: 'token-r' });
   mockedAuth.getMe.mockResolvedValue({ id: 1, username: 'alice', email: 'alice@example.com' });

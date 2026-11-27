@@ -18,7 +18,15 @@
  */
 import type React from 'react';
 import { useMemo } from 'react';
-import type { FlatListProps, ScrollViewProps, StyleProp, ViewProps, ViewStyle } from 'react-native';
+import type {
+  FlatListInstance,
+  FlatListProps,
+  ScrollViewInstance,
+  ScrollViewProps,
+  StyleProp,
+  ViewProps,
+  ViewStyle,
+} from 'react-native';
 import { FlatList, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useTheme } from '../theme/ThemeContext';
@@ -106,7 +114,7 @@ export function ScreenContent({ children, style, testID }: ScreenSectionProps) {
 
 interface ScreenScrollViewProps extends ScrollViewProps {
   children: React.ReactNode;
-  ref?: React.Ref<ScrollView>;
+  ref?: React.Ref<ScrollViewInstance>;
 }
 
 /**
@@ -130,7 +138,7 @@ export function ScreenScrollView({
 }
 
 type ScreenListProps<ItemT> = FlatListProps<ItemT> & {
-  ref?: React.Ref<FlatList<ItemT>>;
+  ref?: React.Ref<FlatListInstance>;
 };
 
 /** FlatList counterpart of {@link ScreenScrollView}. */

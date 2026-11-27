@@ -293,11 +293,10 @@ beforeEach(async () => {
     results: [],
   });
   lastAlertButtons = [];
-  jest
-    .spyOn(Alert, 'alert')
-    .mockImplementation((_title: string, _message?: string, buttons?: CapturedAlertButton[]) => {
-      lastAlertButtons = buttons ?? [];
-    });
+  jest.spyOn(Alert, 'alert').mockImplementation((...args: Parameters<typeof Alert.alert>) => {
+    const buttons = args[2];
+    lastAlertButtons = (buttons ?? []) as CapturedAlertButton[];
+  });
   fetchSpy = jest.spyOn(globalThis, 'fetch');
   // No XHR may ever be constructed: the serverless SSE gate throws before
   // the transport layer, so any backend streaming attempt is observable.

@@ -4,7 +4,7 @@
  * source of truth copied into the native snapshot, so a corrupt preference
  * must never throw or leave the widget pointing at a dead topic.
  */
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { setStoredValue } from '../src/db/keyValueStore';
 import type { WidgetSettings } from '../src/widget/types';
 import {
   clearWidgetSettings,
@@ -14,15 +14,7 @@ import {
   saveWidgetSettings,
 } from '../src/widget/widgetSettings';
 
-const asyncStorage = AsyncStorage as jest.Mocked<typeof AsyncStorage> & {
-  __resetAsyncStorageStore: () => void;
-};
-
 describe('widget settings defaults', () => {
-  beforeEach(() => {
-    asyncStorage.__resetAsyncStorageStore();
-  });
-
   it('defaults to Collected words, 30 minutes, unlock on and all content switches on', () => {
     expect(DEFAULT_WIDGET_SETTINGS).toEqual({
       scope: { kind: 'collected' },
@@ -46,10 +38,6 @@ describe('widget settings defaults', () => {
 });
 
 describe('widget settings round-trip', () => {
-  beforeEach(() => {
-    asyncStorage.__resetAsyncStorageStore();
-  });
-
   it('round-trips a topic scope, manual-only rotation and disabled switches', async () => {
     const saved: WidgetSettings = {
       scope: { kind: 'topic', topicId: 7 },
@@ -75,12 +63,8 @@ describe('widget settings round-trip', () => {
 });
 
 describe('widget settings normalization branches', () => {
-  beforeEach(() => {
-    asyncStorage.__resetAsyncStorageStore();
-  });
-
   it('falls back to defaults for corrupted JSON', async () => {
-    await AsyncStorage.setItem('app.wordWidgetSettings', '{not json');
+    await setStoredValue('app.wordWidgetSettings', '{not json');
     await expect(loadWidgetSettings()).resolves.toEqual(DEFAULT_WIDGET_SETTINGS);
   });
 
@@ -134,7 +118,7 @@ describe('widget settings normalization branches', () => {
   });
 
   it('normalizes a corrupt stored record field by field without throwing', async () => {
-    await AsyncStorage.setItem(
+    await setStoredValue(
       'app.wordWidgetSettings',
       JSON.stringify({
         scope: { kind: 'topic', topicId: -1 },
@@ -157,10 +141,6 @@ describe('widget settings normalization branches', () => {
 });
 
 describe('clearing widget settings', () => {
-  beforeEach(() => {
-    asyncStorage.__resetAsyncStorageStore();
-  });
-
   it('removes the stored entry and restores defaults', async () => {
     await saveWidgetSettings({
       ...DEFAULT_WIDGET_SETTINGS,

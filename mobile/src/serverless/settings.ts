@@ -5,7 +5,7 @@
  * Loads the user's serverless provider configuration from on-device
  * storage:
  * - API key from secure keychain via secureApiKey (never in plain SQLite,
- *   never in AsyncStorage, never logged) — namespaced per provider
+ *   never in a plaintext preference store, never logged) — namespaced per provider
  * - Selected provider from the local settings table
  * - Primary model and fallback models from the local settings table,
  *   namespaced per provider so switching providers never mixes catalogs

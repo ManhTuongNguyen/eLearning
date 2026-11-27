@@ -3,7 +3,7 @@
  * configuring speech output. The system Android TTS engine renders speech
  * through the extended native module (voice, rate, pitch, engine switching);
  * voice selection lives on the VoiceManagerScreen. Persisted through
- * speechSettings (AsyncStorage) and applied to the system adapter
+ * speechSettings (local SQLite key/value store) and applied to the system adapter
  * immediately, so the chat screen picks up every change without any extra
  * wiring. A preview control speaks a fixed sample sentence with the current
  * configuration; reset restores the previous app behavior (system default

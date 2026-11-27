@@ -99,7 +99,7 @@ describe('secureStorage', () => {
     await expect(revived.loadTokens()).resolves.toBeNull();
   });
 
-  it('writes only through the keychain and never plain AsyncStorage', async () => {
+  it('writes only through the keychain and never plain local storage', async () => {
     await saveTokens({ access: 'a-token', refresh: 'r-token' });
 
     expect(Keychain.setGenericPassword).toHaveBeenCalledTimes(1);

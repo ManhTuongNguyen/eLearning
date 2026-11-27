@@ -3,8 +3,8 @@
  *
  * These tests prove the secret storage contract:
  * - The key is only ever persisted through the device keychain
- * - The key is never written to the local SQLite settings table or to
- *   AsyncStorage
+ * - The key is never written to the local SQLite settings/key-value tables or
+ *   to any other plain preference store
  * - The key survives an application restart (module reload)
  * - The key can be replaced and removed through the public API
  *
@@ -12,9 +12,9 @@
  * jest.resetModules(), so restart simulation mirrors real device
  * storage behaviour.
  */
-import * as AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Keychain from 'react-native-keychain';
 import { getLocalDatabase } from '../src/db/database';
+import * as keyValueStore from '../src/db/keyValueStore';
 import {
   clearServerlessApiKey,
   hasServerlessApiKey,
@@ -25,7 +25,7 @@ import {
 const mockedKeychain = Keychain as jest.Mocked<typeof Keychain> & {
   __resetKeychainStore: () => void;
 };
-const mockedAsyncStorage = AsyncStorage as jest.Mocked<typeof AsyncStorage>;
+const setStoredValueSpy = jest.spyOn(keyValueStore, 'setStoredValue');
 
 const SERVERLESS_SERVICE = 'com.elearningmobile.serverless';
 const SERVERLESS_USERNAME = 'openrouter-api-key';
@@ -34,9 +34,6 @@ const SECRET = 'sk-or-v1-test-secret-do-not-leak';
 describe('secureApiKey (TASK-093)', () => {
   beforeEach(async () => {
     mockedKeychain.__resetKeychainStore();
-    (mockedAsyncStorage.default.setItem as jest.Mock).mockClear();
-    (mockedAsyncStorage.default.getItem as jest.Mock).mockClear();
-    (mockedAsyncStorage.default.removeItem as jest.Mock).mockClear();
     jest.clearAllMocks();
     const db = await getLocalDatabase();
     // Best-effort cleanup of any settings written by previous tests
@@ -45,7 +42,7 @@ describe('secureApiKey (TASK-093)', () => {
     await db.execute('DELETE FROM settings');
   });
 
-  it('stores the key only through the keychain and never plain AsyncStorage', async () => {
+  it('stores the key only through the keychain and never plain preferences', async () => {
     await saveServerlessApiKey(SECRET);
 
     expect(Keychain.setGenericPassword).toHaveBeenCalledTimes(1);
@@ -55,7 +52,7 @@ describe('secureApiKey (TASK-093)', () => {
       expect.objectContaining({ service: SERVERLESS_SERVICE }),
     );
 
-    expect(AsyncStorage.default.setItem).not.toHaveBeenCalled();
+    expect(setStoredValueSpy).not.toHaveBeenCalled();
   });
 
   it('round-trips the saved key through loadServerlessApiKey', async () => {
@@ -146,9 +143,10 @@ describe('secureApiKey (TASK-093)', () => {
     );
     expect(keychainPersisted).toBe(true);
 
-    // AsyncStorage is also explicitly off-limits for the secret.
-    const asyncSet = (AsyncStorage.default.setItem as jest.Mock).mock.calls;
-    const leakedToAsync = asyncSet.some(call => String(call[1] ?? '').includes(SECRET));
-    expect(leakedToAsync).toBe(false);
+    // The plain key/value preference store is also explicitly off-limits for
+    // the secret.
+    const storedValues = setStoredValueSpy.mock.calls;
+    const leaked = storedValues.some(([, value]) => String(value).includes(SECRET));
+    expect(leaked).toBe(false);
   });
 });

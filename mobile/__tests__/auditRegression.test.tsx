@@ -24,7 +24,6 @@
  * pattern) on the same persistent in-memory device stores.
  */
 
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type React from 'react';
 import * as Keychain from 'react-native-keychain';
@@ -99,9 +98,6 @@ const mockedVocabulary = jest.mocked(vocabularyApi);
 const mockedApiRequest = jest.mocked(client.apiRequest);
 const mockedKeychain = Keychain as jest.Mocked<typeof Keychain> & {
   __resetKeychainStore: () => void;
-};
-const asyncStorage = AsyncStorage as jest.Mocked<typeof AsyncStorage> & {
-  __resetAsyncStorageStore: () => void;
 };
 const mockedNativeDriver = nativeDriver as typeof nativeDriver & {
   __resetLocalDriver: () => void;
@@ -215,7 +211,6 @@ async function selectRange(start: number, end: number): Promise<void> {
 
 beforeEach(async () => {
   mockedKeychain.__resetKeychainStore();
-  asyncStorage.__resetAsyncStorageStore();
   mockedNativeDriver.__resetLocalDriver();
   resetLocalDatabase();
   // Server-flow journeys: pin the persisted mode because fresh installs

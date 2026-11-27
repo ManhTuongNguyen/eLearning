@@ -1,4 +1,3 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createNavigationContainerRef, NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
@@ -8,7 +7,6 @@ import { ApiError } from '../src/api/client';
 import * as profileApi from '../src/api/profile';
 import { AuthProvider } from '../src/auth/AuthContext';
 import * as secureStorage from '../src/auth/secureStorage';
-import { getLocalDatabase } from '../src/db/database';
 import * as profileStore from '../src/db/profileStore';
 import { ModeProvider } from '../src/mode/ModeContext';
 import { saveApplicationMode } from '../src/mode/modeStorage';
@@ -17,6 +15,7 @@ import { DEFAULT_APPLICATION_MODE } from '../src/mode/types';
 import type { MainStackParamList } from '../src/navigation/types';
 import { LevelScreen } from '../src/screens/LevelScreen';
 import { ThemeProvider } from '../src/theme/ThemeContext';
+import { resetLocalTestDatabase } from '../testing/mockLocalDatabase';
 
 jest.mock('../src/api/auth');
 jest.mock('../src/api/profile', () => ({
@@ -27,18 +26,16 @@ jest.mock('../src/api/profile', () => ({
 jest.mock('../src/auth/secureStorage');
 // Serverless learning-level storage seams (SPEC TASK-091): the SQLite handle
 // is opaque here because every read/write flows through profileStore.
-jest.mock('../src/db/database');
+jest.mock('../src/db/database', () =>
+  require('../testing/mockLocalDatabase').createDatabaseModuleMock(),
+);
 jest.mock('../src/db/profileStore');
 
 const mockedAuth = jest.mocked(authApi);
 const mockedProfile = jest.mocked(profileApi);
 const mockedStorage = jest.mocked(secureStorage);
-const mockedGetDb = jest.mocked(getLocalDatabase);
 const mockedGetLocalProfile = jest.mocked(profileStore.getLearningProfile);
 const mockedSaveLocalProfile = jest.mocked(profileStore.saveLearningProfile);
-const asyncStorage = AsyncStorage as jest.Mocked<typeof AsyncStorage> & {
-  __resetAsyncStorageStore: () => void;
-};
 
 async function renderScreen() {
   const ref = createNavigationContainerRef<MainStackParamList>();
@@ -86,17 +83,14 @@ async function enterServerlessMode() {
 }
 
 beforeEach(async () => {
-  asyncStorage.__resetAsyncStorageStore();
   jest.clearAllMocks();
+  resetLocalTestDatabase();
   // Server-flow journeys: pin the persisted mode because fresh installs
   // now default to serverless.
   await saveApplicationMode('server');
   mockedStorage.loadTokens.mockResolvedValue({ access: 'token-a', refresh: 'token-r' });
   mockedAuth.getMe.mockResolvedValue({ id: 1, username: 'alice', email: 'alice@example.com' });
   mockedProfile.getProfile.mockResolvedValue({ level: 'B1' });
-  mockedGetDb.mockResolvedValue({
-    execute: jest.fn(async () => ({ rows: [], rowsAffected: 0, insertId: null })),
-  } as never);
 });
 
 afterEach(() => {

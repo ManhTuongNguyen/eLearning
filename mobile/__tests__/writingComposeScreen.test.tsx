@@ -37,30 +37,9 @@ import { openSqlJsDriver } from '../testing/sqlJsDriver';
 
 let db: SqlDriver;
 
-jest.mock('../src/db/database', () => {
-  const actualMigrations = jest.requireActual('../src/db/migrations').migrateDatabase;
-  const handle: { db: SqlDriver; migrated: boolean } = {
-    db: undefined as never,
-    migrated: false,
-  };
-  return {
-    getLocalDatabase: jest.fn(async () => {
-      // The composer resolves the prompt and reads the profile/entries in
-      // parallel; migrate once per driver so the calls cannot race their
-      // transactions (the real connection migrates once at startup).
-      if (!handle.migrated) {
-        await actualMigrations(handle.db);
-        handle.migrated = true;
-      }
-      return handle.db;
-    }),
-    resetLocalDatabase: jest.fn(),
-    __setDriver: (driver: SqlDriver) => {
-      handle.db = driver;
-      handle.migrated = false;
-    },
-  };
-});
+jest.mock('../src/db/database', () =>
+  require('../testing/mockLocalDatabase').createDatabaseModuleMock(),
+);
 
 jest.mock('../src/serverless/settings', () => ({
   loadServerlessConfig: jest.fn(),

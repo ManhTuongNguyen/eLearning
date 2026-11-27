@@ -6,7 +6,6 @@
  * application without ever routing through login.
  */
 
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createNavigationContainerRef, NavigationContainer } from '@react-navigation/native';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
@@ -31,9 +30,6 @@ const mockedAuth = jest.mocked(authApi);
 const mockedSessions = jest.mocked(sessionsApi);
 const mockedVocabulary = jest.mocked(vocabularyApi);
 const mockedStorage = jest.mocked(secureStorage);
-const asyncStorage = AsyncStorage as jest.Mocked<typeof AsyncStorage> & {
-  __resetAsyncStorageStore: () => void;
-};
 
 type RootParamList = AuthStackParamList & MainStackParamList;
 
@@ -92,7 +88,6 @@ async function renderAuthenticated(tokens?: AuthTokens) {
 
 beforeEach(async () => {
   jest.clearAllMocks();
-  asyncStorage.__resetAsyncStorageStore();
   // Default-flow tests assert the server auth gate; pin the persisted mode
   // because fresh installs now default to serverless.
   await saveApplicationMode('server');

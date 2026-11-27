@@ -5,13 +5,14 @@
  * The learner can let the app pick the card shape from the word's schedule
  * (`auto` — dictation for new/learning/relearning, recall for review) or force
  * every card to be a dictation or a recall. The preference is a small
- * non-secret string stored in plain AsyncStorage, exactly like the sentence
- * practice mode, because it only affects the on-device practice screen.
+ * non-secret string stored in the shared local SQLite database
+ * (`app_key_values`), exactly like the sentence practice mode, because it only
+ * affects the on-device practice screen.
  *
  * Any missing, corrupted or unreadable stored value falls back to `auto` so a
  * bad write can never leave the word practice screen without a valid mode.
  */
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getStoredValue, setStoredValue } from '../db/keyValueStore';
 
 const WORD_PRACTICE_MODE_STORAGE_KEY = 'app.wordPracticeMode';
 
@@ -31,7 +32,7 @@ export function isWordPracticeMode(value: unknown): value is WordPracticeMode {
 /** Read the persisted mode; missing or invalid values mean `auto`. */
 export async function loadWordPracticeMode(): Promise<WordPracticeMode> {
   try {
-    const raw = await AsyncStorage.getItem(WORD_PRACTICE_MODE_STORAGE_KEY);
+    const raw = await getStoredValue(WORD_PRACTICE_MODE_STORAGE_KEY);
     return isWordPracticeMode(raw) ? raw : DEFAULT_WORD_PRACTICE_MODE;
   } catch {
     return DEFAULT_WORD_PRACTICE_MODE;
@@ -40,5 +41,5 @@ export async function loadWordPracticeMode(): Promise<WordPracticeMode> {
 
 /** Persist the chosen mode. */
 export async function saveWordPracticeMode(mode: WordPracticeMode): Promise<void> {
-  await AsyncStorage.setItem(WORD_PRACTICE_MODE_STORAGE_KEY, mode);
+  await setStoredValue(WORD_PRACTICE_MODE_STORAGE_KEY, mode);
 }

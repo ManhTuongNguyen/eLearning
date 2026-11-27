@@ -6,8 +6,9 @@
  * invalid and unreadable storage. The pure `selectCardMode` table is pinned
  * separately: auto follows the schedule, forced modes override it.
  */
-import AsyncStorage from '@react-native-async-storage/async-storage';
 
+import * as keyValueStore from '../src/db/keyValueStore';
+import { setStoredValue } from '../src/db/keyValueStore';
 import type { SentenceState } from '../src/db/types';
 import {
   DEFAULT_PRACTICE_MODE,
@@ -17,12 +18,7 @@ import {
 } from '../src/preferences/practiceMode';
 import { selectCardMode } from '../src/srs/cardMode';
 
-const asyncStorage = AsyncStorage as jest.Mocked<typeof AsyncStorage> & {
-  __resetAsyncStorageStore: () => void;
-};
-
 beforeEach(() => {
-  asyncStorage.__resetAsyncStorageStore();
   jest.clearAllMocks();
 });
 
@@ -41,15 +37,17 @@ describe('practice-mode preference', () => {
   });
 
   test('falls back to auto for invalid persisted values', async () => {
-    await AsyncStorage.setItem('app.sentencePracticeMode', 'bogus');
+    await setStoredValue('app.sentencePracticeMode', 'bogus');
     await expect(loadPracticeMode()).resolves.toBe('auto');
 
-    await AsyncStorage.setItem('app.sentencePracticeMode', '');
+    await setStoredValue('app.sentencePracticeMode', '');
     await expect(loadPracticeMode()).resolves.toBe('auto');
   });
 
   test('falls back to auto when storage cannot be read', async () => {
-    jest.mocked(AsyncStorage.getItem).mockRejectedValueOnce(new Error('storage unavailable'));
+    jest
+      .spyOn(keyValueStore, 'getStoredValue')
+      .mockRejectedValueOnce(new Error('storage unavailable'));
 
     await expect(loadPracticeMode()).resolves.toBe('auto');
   });

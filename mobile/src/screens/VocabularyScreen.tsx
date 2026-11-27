@@ -471,7 +471,7 @@ export function VocabularyScreen({ navigation }: Props) {
                 testID="vocabulary-load-more">
                 <Text style={styles.loadMoreText}>{loadingMore ? 'Loading…' : 'Load more'}</Text>
               </Pressable>
-            ) : null
+            ) : undefined
           }
           testID="vocabulary-list"
         />

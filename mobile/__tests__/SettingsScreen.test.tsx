@@ -11,12 +11,12 @@
  * application-mode switcher are visible in both modes.
  */
 
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type React from 'react';
 
 import { useAuth } from '../src/auth/AuthContext';
 import { SCREEN_GUTTER } from '../src/components/ScreenLayout';
+import { getStoredValue, setStoredValue } from '../src/db/keyValueStore';
 import { DEFAULT_DEBOUNCE_DELAY_MS } from '../src/hooks/useDebouncedCallback';
 import { ModeProvider } from '../src/mode/ModeContext';
 import { saveApplicationMode } from '../src/mode/modeStorage';
@@ -49,9 +49,6 @@ const mockedSaveGrammarCheckEnabled = jest.mocked(saveGrammarCheckEnabled);
 
 const mockedConfig = jest.mocked(serverlessSettings.loadServerlessConfig);
 const mockedLoadProvider = jest.mocked(serverlessSettings.loadServerlessProvider);
-const asyncStorage = AsyncStorage as jest.Mocked<typeof AsyncStorage> & {
-  __resetAsyncStorageStore: () => void;
-};
 
 const SECRET_KEY = 'sk-or-v1-totally-secret-value';
 const mockLogout = jest.fn();
@@ -135,7 +132,6 @@ async function renderSettings(
 }
 
 beforeEach(() => {
-  asyncStorage.__resetAsyncStorageStore();
   jest.clearAllMocks();
   stubAuth();
   // Default to an unconfigured device on the historic default provider;
@@ -556,7 +552,7 @@ describe('speaking practice scroll speed', () => {
   });
 
   it('updates the value live but persists it only after the debounce period', async () => {
-    await asyncStorage.setItem('app.speakingScrollSpeedPxPerS', '40');
+    await setStoredValue('app.speakingScrollSpeedPxPerS', '40');
     await renderSettings('server');
 
     expect(await screen.findByTestId('settings-speaking-speed-value')).toHaveTextContent('40 px/s');
@@ -567,12 +563,13 @@ describe('speaking practice scroll speed', () => {
     // The displayed value follows the slider immediately…
     expect(screen.getByTestId('settings-speaking-speed-value')).toHaveTextContent('55 px/s');
     // …but nothing is written yet — the save waits out its period.
-    expect(asyncStorage.setItem).not.toHaveBeenCalledWith('app.speakingScrollSpeedPxPerS', '55');
+    await expect(getStoredValue('app.speakingScrollSpeedPxPerS')).resolves.toBe('40');
 
     // Once the debounce period elapses, exactly that value lands in storage.
     await waitFor(
-      () =>
-        expect(asyncStorage.setItem).toHaveBeenCalledWith('app.speakingScrollSpeedPxPerS', '55'),
+      async () => {
+        await expect(getStoredValue('app.speakingScrollSpeedPxPerS')).resolves.toBe('55');
+      },
       { timeout: DEFAULT_DEBOUNCE_DELAY_MS * 3 },
     );
   });

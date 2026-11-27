@@ -1,4 +1,3 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { render, screen, waitFor } from '@testing-library/react-native';
 import { SCREEN_GUTTER, SCREEN_TOP_SPACING } from '../src/components/ScreenLayout';
 import { ModeProvider } from '../src/mode/ModeContext';
@@ -11,8 +10,11 @@ import * as modelCatalog from '../src/serverless/modelCatalog';
 import * as serverlessSettings from '../src/serverless/settings';
 import { lightColors } from '../src/theme/colors';
 import { ThemeProvider } from '../src/theme/ThemeContext';
+import { resetLocalTestDatabase } from '../testing/mockLocalDatabase';
 
-jest.mock('../src/db/database');
+jest.mock('../src/db/database', () =>
+  require('../testing/mockLocalDatabase').createDatabaseModuleMock(),
+);
 jest.mock('../src/serverless/settings');
 jest.mock('../src/serverless/modelCatalog');
 jest.mock('../src/serverless/openrouterClient');
@@ -20,9 +22,6 @@ jest.mock('../src/serverless/openrouterClient');
 const mockedLoadProvider = jest.mocked(serverlessSettings.loadServerlessProvider);
 const mockedLoadProviderState = jest.mocked(serverlessSettings.loadServerlessProviderState);
 const mockedGetCached = jest.mocked(modelCatalog.getCachedModelCatalog);
-const asyncStorage = AsyncStorage as jest.Mocked<typeof AsyncStorage> & {
-  __resetAsyncStorageStore: () => void;
-};
 
 function flattenStyle(style: unknown): Record<string, unknown> {
   const entries = Array.isArray(style) ? style : [style];
@@ -47,8 +46,8 @@ async function renderScreen() {
 }
 
 beforeEach(async () => {
-  asyncStorage.__resetAsyncStorageStore();
   jest.clearAllMocks();
+  resetLocalTestDatabase();
   await saveApplicationMode('serverless');
   setRuntimeApplicationMode('serverless');
   mockedLoadProvider.mockResolvedValue('openrouter');

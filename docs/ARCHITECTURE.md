@@ -29,7 +29,7 @@ Server mode (default, authenticated):
 Serverless mode (local only):
 
   React Native app
-        ├── Local SQLite (react-native-sqlite-storage)
+        ├── Local SQLite (@op-engineering/op-sqlite)
         └── LLM provider directly (user-selected provider, user-supplied key)
 ```
 
@@ -433,9 +433,9 @@ retro-checked.
 
 ### 8.4 Local SQLite database (serverless)
 
-- Library: `react-native-sqlite-storage` behind a driver seam
+- Library: `@op-engineering/op-sqlite` behind a driver seam
   (`src/db/driver.ts`, `nativeDriver.ts`, `elearning-serverless.db`), foreign
-  keys on, transactions via `BEGIN IMMEDIATE`.
+  keys on, transactions through the library's `transaction()` wrapper.
 - Schema is versioned with append-only migrations applied atomically and
   tracked in `PRAGMA user_version` (`src/db/migrations.ts`): `learning_profile`
   (single row), `settings` (key/value), `sessions`, `messages`

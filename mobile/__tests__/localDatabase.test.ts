@@ -5,6 +5,8 @@
  * with real SQL semantics: versioned migration replay, rollback on failure,
  * per-entity CRUD, cascade deletes and constraint enforcement.
  */
+import { Platform } from 'react-native';
+
 import { getLocalDatabase, openLocalDatabase, resetLocalDatabase } from '../src/db/database';
 import type { SqlDriver, SqlExecutor } from '../src/db/driver';
 import {
@@ -14,6 +16,7 @@ import {
   updateMessageStatus,
 } from '../src/db/messageStore';
 import { MIGRATIONS, migrateDatabase, SCHEMA_VERSION } from '../src/db/migrations';
+import { LOCAL_DB_NAME } from '../src/db/nativeDriver';
 import { getLearningProfile, saveLearningProfile } from '../src/db/profileStore';
 import {
   deleteSession,
@@ -51,9 +54,16 @@ describe('migrations (TASK-081)', () => {
     await migrateDatabase(db);
 
     expect(await userVersion(db)).toBe(SCHEMA_VERSION);
-    expect(SCHEMA_VERSION).toBe(15);
+    expect(SCHEMA_VERSION).toBe(16);
     const tables = await tableNames(db);
-    for (const expected of ['learning_profile', 'settings', 'sessions', 'messages', 'summaries']) {
+    for (const expected of [
+      'learning_profile',
+      'settings',
+      'app_key_values',
+      'sessions',
+      'messages',
+      'summaries',
+    ]) {
       expect(tables).toContain(expected);
     }
     const sessionColumns = await db.execute('PRAGMA table_info(sessions)');
@@ -77,7 +87,7 @@ describe('migrations (TASK-081)', () => {
 
     await migrateDatabase(db);
 
-    expect(await userVersion(db)).toBe(15);
+    expect(await userVersion(db)).toBe(16);
     await expect(getSession(db, Number(inserted.insertId))).resolves.toMatchObject({
       title: 'Legacy chat',
       kind: 'chat',
@@ -130,6 +140,7 @@ describe('migrations (TASK-081)', () => {
 describe('database initialization (TASK-081)', () => {
   beforeEach(() => {
     resetLocalDatabase();
+    jest.clearAllMocks();
   });
 
   test('openLocalDatabase initializes the schema automatically', async () => {
@@ -142,17 +153,33 @@ describe('database initialization (TASK-081)', () => {
     await db.close();
   });
 
+  test('Android opens the database without a location key', async () => {
+    const sqlite = jest.requireMock('@op-engineering/op-sqlite');
+    const os = jest.replaceProperty(Platform, 'OS', 'android');
+
+    await getLocalDatabase();
+
+    // op-sqlite's native open() detects a location by property presence and
+    // reads it with JSI asString(), which throws "Value is undefined, expected
+    // a String" for a present-but-undefined key. Android must omit it entirely.
+    const options = sqlite.open.mock.calls[0]?.[0];
+    expect(options).toEqual({ name: LOCAL_DB_NAME });
+    expect('location' in options).toBe(false);
+
+    os.restore();
+  });
+
   test('getLocalDatabase caches one connection until reset', async () => {
-    const sqliteStorage = jest.requireMock('react-native-sqlite-storage');
+    const sqlite = jest.requireMock('@op-engineering/op-sqlite');
 
     const first = await getLocalDatabase();
     const second = await getLocalDatabase();
     expect(second).toBe(first);
-    expect(sqliteStorage.default.openDatabase).toHaveBeenCalledTimes(1);
+    expect(sqlite.open).toHaveBeenCalledTimes(1);
 
     resetLocalDatabase();
     await getLocalDatabase();
-    expect(sqliteStorage.default.openDatabase).toHaveBeenCalledTimes(2);
+    expect(sqlite.open).toHaveBeenCalledTimes(2);
   });
 });
 

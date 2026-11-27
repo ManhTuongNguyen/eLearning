@@ -6,10 +6,10 @@
  * colors.
  */
 
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type React from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { getStoredValue, setStoredValue } from '../src/db/keyValueStore';
 import { ModeProvider } from '../src/mode/ModeContext';
 import type { LoginScreenProps, SettingsScreenProps } from '../src/navigation/types';
 import { ChatScreen } from '../src/screens/ChatScreen';
@@ -137,13 +137,8 @@ function setSystemScheme(scheme: SystemScheme) {
   }
 }
 
-const asyncStorage = AsyncStorage as jest.Mocked<typeof AsyncStorage> & {
-  __resetAsyncStorageStore: () => void;
-};
-
 beforeEach(() => {
   jest.clearAllMocks();
-  asyncStorage.__resetAsyncStorageStore();
   setSystemScheme('light');
 });
 
@@ -324,8 +319,10 @@ describe('theme persistence (preferences/theme)', () => {
     await render(<Harness />);
     await fireEvent.press(screen.getByTestId('set-dark'));
 
-    // The save fires inside the press; the mock store write is synchronous.
-    expect(await AsyncStorage.getItem('app.themeMode')).toBe('dark');
+    // The save fires inside the press; flush the write-through to SQLite.
+    await waitFor(async () => {
+      await expect(getStoredValue('app.themeMode')).resolves.toBe('dark');
+    });
   });
 
   it('a remount restores the persisted mode instead of the system default', async () => {
@@ -333,7 +330,9 @@ describe('theme persistence (preferences/theme)', () => {
     // auto-unmounts the previous tree, like a fresh process).
     await render(<Harness />);
     await fireEvent.press(screen.getByTestId('set-dark'));
-    expect(await AsyncStorage.getItem('app.themeMode')).toBe('dark');
+    await waitFor(async () => {
+      await expect(getStoredValue('app.themeMode')).resolves.toBe('dark');
+    });
 
     // Second "launch": the OS says light, but the persisted dark mode wins.
     // The still-mounted provider listens for the OS event, so notify it inside
@@ -356,7 +355,7 @@ describe('theme persistence (preferences/theme)', () => {
   });
 
   it('a corrupted stored value falls back to the system default', async () => {
-    await AsyncStorage.setItem('app.themeMode', 'neon');
+    await setStoredValue('app.themeMode', 'neon');
     await render(<Harness />);
     await flushAsyncWork();
 
@@ -367,10 +366,14 @@ describe('theme persistence (preferences/theme)', () => {
   it('switching back to system persists the explicit choice too', async () => {
     await render(<Harness />);
     await fireEvent.press(screen.getByTestId('set-light'));
-    expect(await AsyncStorage.getItem('app.themeMode')).toBe('light');
+    await waitFor(async () => {
+      await expect(getStoredValue('app.themeMode')).resolves.toBe('light');
+    });
 
     await fireEvent.press(screen.getByTestId('set-system'));
-    expect(await AsyncStorage.getItem('app.themeMode')).toBe('system');
+    await waitFor(async () => {
+      await expect(getStoredValue('app.themeMode')).resolves.toBe('system');
+    });
     expect(screen.getByTestId('probe-mode').props.children).toBe('system');
   });
 });

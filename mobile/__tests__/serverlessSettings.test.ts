@@ -3,7 +3,7 @@
  *
  * Covers the direct-provider configuration seam of serverless mode
  * (TASK-088/092/093/094/013) against a real in-memory SQLite database
- * (sql.js) and the mocked keychain/AsyncStorage stores:
+ * (sql.js) and the mocked keychain store:
  * - the API key lives ONLY in the keychain, never in the local database,
  *   namespaced per provider
  * - the active provider and per-provider primary/fallback model
@@ -13,7 +13,6 @@
  * - clearAllServerlessData wipes every serverless trace while leaving
  *   authentication tokens untouched
  */
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Keychain from 'react-native-keychain';
 
 import { openLocalDatabase } from '../src/db/database';
@@ -54,13 +53,11 @@ jest.mock('../src/db/database', () => {
 const mockedKeychain = Keychain as jest.Mocked<typeof Keychain> & {
   __resetKeychainStore: () => void;
 };
-const asyncStorage = AsyncStorage as jest.Mocked<typeof AsyncStorage> & {
-  __resetAsyncStorageStore: () => void;
-};
 
 const SECRET = 'sk-or-v1-serverless-config-secret';
 const GEMINI_SECRET = 'AIza-gemini-serverless-config-secret';
 const AUTH_TOKEN = 'auth-token-should-not-be-cleared';
+const AUTH_SERVICE = 'com.elearningmobile.auth';
 
 describe('serverless provider settings (TASK-111, TASK-AUDIT-013)', () => {
   beforeAll(async () => {
@@ -73,7 +70,6 @@ describe('serverless provider settings (TASK-111, TASK-AUDIT-013)', () => {
 
   beforeEach(async () => {
     mockedKeychain.__resetKeychainStore();
-    asyncStorage.__resetAsyncStorageStore();
     jest.clearAllMocks();
     await mockDb.execute('DELETE FROM settings');
     await mockDb.execute('DELETE FROM sessions');
@@ -360,7 +356,7 @@ describe('serverless provider settings (TASK-111, TASK-AUDIT-013)', () => {
 
   describe('clearAllServerlessData', () => {
     test('wipes conversations, settings and keys but keeps auth tokens', async () => {
-      await asyncStorage.setItem('auth_token', AUTH_TOKEN);
+      await Keychain.setGenericPassword('elearning-auth', AUTH_TOKEN, { service: AUTH_SERVICE });
       await saveServerlessConfig({
         apiKey: SECRET,
         primaryModel: 'vendor/model-a',
@@ -381,7 +377,8 @@ describe('serverless provider settings (TASK-111, TASK-AUDIT-013)', () => {
       expect(await getSetting(mockDb, 'serverless_primary_model')).toBeNull();
       expect(await getSetting(mockDb, 'serverless_fallback_models')).toBeNull();
       expect(await getSetting(mockDb, 'serverless_primary_model_gemini')).toBeNull();
-      await expect(asyncStorage.getItem('auth_token')).resolves.toBe(AUTH_TOKEN);
+      const auth = (await Keychain.getGenericPassword({ service: AUTH_SERVICE })) || null;
+      expect(auth?.password).toBe(AUTH_TOKEN);
     });
   });
 

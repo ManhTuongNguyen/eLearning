@@ -7,5 +7,5 @@ import type { ColorSchemeName } from 'react-native';
 import { useColorScheme } from 'react-native';
 
 export function useSystemColorScheme(): ColorSchemeName {
-  return useColorScheme();
+  return useColorScheme() ?? 'light';
 }

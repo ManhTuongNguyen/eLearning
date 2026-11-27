@@ -44,7 +44,7 @@ const KEYCHAIN_SERVICE = 'com.elearningmobile.auth';
 
 function launch(index: number): React.ReactElement {
   // A new key remounts the whole application: fresh restore effect, same
-  // persisted keychain/AsyncStorage stores.
+  // persisted keychain stores.
   return <App key={`launch-${index}`} />;
 }
 

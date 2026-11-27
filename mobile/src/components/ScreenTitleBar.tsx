@@ -88,7 +88,7 @@ function createStyles(c: ThemeColors) {
       minHeight: 44,
     },
     titleWrap: {
-      ...StyleSheet.absoluteFillObject,
+      ...StyleSheet.absoluteFill,
       alignItems: 'center',
       justifyContent: 'center',
     },

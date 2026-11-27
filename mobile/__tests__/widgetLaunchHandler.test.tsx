@@ -7,7 +7,6 @@
  * real in-memory sql.js driver.
  */
 
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, render, screen, waitFor } from '@testing-library/react-native';
 import { AppState } from 'react-native';
 
@@ -28,20 +27,9 @@ import { openSqlJsDriver } from '../testing/sqlJsDriver';
 
 let db: SqlDriver;
 
-jest.mock('../src/db/database', () => {
-  const actualMigrations = jest.requireActual('../src/db/migrations').migrateDatabase;
-  const handle: { db: SqlDriver } = { db: undefined as never };
-  return {
-    getLocalDatabase: jest.fn(async () => {
-      await actualMigrations(handle.db);
-      return handle.db;
-    }),
-    resetLocalDatabase: jest.fn(),
-    __setDriver: (driver: SqlDriver) => {
-      handle.db = driver;
-    },
-  };
-});
+jest.mock('../src/db/database', () =>
+  require('../testing/mockLocalDatabase').createDatabaseModuleMock(),
+);
 
 jest.mock('../src/widget/nativeWidget', () => ({
   consumeWidgetLaunchRequest: jest.fn(),
@@ -63,9 +51,6 @@ const mockedRef = navigationRef as unknown as {
   addListener: jest.Mock;
 };
 const addEventListener = AppState.addEventListener as unknown as jest.Mock;
-const asyncStorage = AsyncStorage as typeof AsyncStorage & {
-  __resetAsyncStorageStore(): void;
-};
 
 function word(text: string) {
   return {
@@ -92,7 +77,6 @@ async function renderHandler() {
 
 beforeEach(async () => {
   jest.clearAllMocks();
-  asyncStorage.__resetAsyncStorageStore();
   await saveApplicationMode('serverless');
   mockedRef.isReady.mockReturnValue(true);
   mockedRef.addListener.mockReturnValue(jest.fn());
@@ -215,7 +199,6 @@ describe('WidgetLaunchHandler', () => {
   });
 
   test('leaves the request pending while server mode owns the navigation tree', async () => {
-    asyncStorage.__resetAsyncStorageStore();
     await saveApplicationMode('server');
     mockedConsume.mockResolvedValue({ kind: 'settings' });
     const view = await renderHandler();

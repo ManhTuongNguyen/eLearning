@@ -3,10 +3,10 @@
  * preference respected while mode is 'system'. Screens consume the resolved
  * palette through `useTheme()` and never hard-code colors.
  *
- * The selected mode persists through AsyncStorage (preferences/theme): it is
- * restored once at startup — 'system' until then, exactly like a fresh
- * install — and every switch is saved best-effort, mirroring the
- * application-mode context's restore/persist pattern (TASK-080).
+ * The selected mode persists through the local SQLite key/value store
+ * (preferences/theme): it is restored once at startup — 'system' until then,
+ * exactly like a fresh install — and every switch is saved best-effort,
+ * mirroring the application-mode context's restore/persist pattern (TASK-080).
  */
 import type React from 'react';
 import {

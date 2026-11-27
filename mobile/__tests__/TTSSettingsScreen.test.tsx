@@ -7,7 +7,6 @@
  * browsing AND the instant-voices-only switch live on the VoiceManagerScreen.
  */
 
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { SCREEN_TOP_SPACING } from '../src/components/ScreenLayout';
 import { DEFAULT_DEBOUNCE_DELAY_MS } from '../src/hooks/useDebouncedCallback';
@@ -34,10 +33,6 @@ jest.mock('../src/widget/nativeWidget', () => ({
 const nativeSpeechSync = syncNativeSpeechPreferences as jest.MockedFunction<
   typeof syncNativeSpeechPreferences
 >;
-
-const asyncStorage = AsyncStorage as jest.Mocked<typeof AsyncStorage> & {
-  __resetAsyncStorageStore: () => void;
-};
 
 function ttsProps(): TTSSettingsScreenProps {
   return {
@@ -67,7 +62,6 @@ async function waitForReady() {
 
 describe('TTSSettingsScreen', () => {
   beforeEach(() => {
-    asyncStorage.__resetAsyncStorageStore();
     applySpeechPreferences(DEFAULT_SPEECH_PREFERENCES);
     nativeSpeechSync.mockClear();
   });

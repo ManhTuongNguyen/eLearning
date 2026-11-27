@@ -10,7 +10,6 @@
  * surfaces failures as a retryable alert without disturbing the list.
  */
 
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
@@ -44,9 +43,6 @@ const mockedVocabulary = jest.mocked(vocabularyApi);
 const mockedSessions = jest.mocked(sessionsApi);
 const mockedStorage = jest.mocked(secureStorage);
 const mockedShare = jest.mocked(ankiShare);
-const asyncStorage = AsyncStorage as jest.Mocked<typeof AsyncStorage> & {
-  __resetAsyncStorageStore: () => void;
-};
 
 function makeItem(overrides: Partial<VocabularyItem> = {}): VocabularyItem {
   return {
@@ -106,7 +102,6 @@ async function renderVocabulary(options?: { withChatUnderneath?: boolean }) {
 }
 
 beforeEach(async () => {
-  asyncStorage.__resetAsyncStorageStore();
   jest.clearAllMocks();
   // Server-flow journeys: pin the persisted mode because fresh installs
   // now default to serverless.
