@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { StyleSheet } from 'react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { DeviceEventEmitter, StyleSheet } from 'react-native';
 
 import { LocalConversationRepository } from '../src/db/conversationRepository';
 import { getLocalDatabase } from '../src/db/database';
@@ -26,6 +26,32 @@ const mockedGetDatabase = jest.mocked(getLocalDatabase);
 const mockedCreateProviderClient = jest.mocked(createProviderClient);
 const mockedLoadConfig = jest.mocked(loadServerlessConfig);
 const complete = jest.fn();
+
+/**
+ * Test seam from jest.setup.js: pretend the device reports different bar
+ * geometry (the real insets reach the screen through useSafeAreaInsets).
+ */
+const safeArea = jest.requireMock('react-native-safe-area-context') as {
+  __setSafeAreaInsets: (patch: { top?: number; bottom?: number }) => void;
+  __resetSafeAreaInsets: () => void;
+};
+
+/** Current bottom padding of the keyboard-avoiding screen shell, read fresh. */
+function shellPaddingBottom(): unknown {
+  return StyleSheet.flatten(screen.getByTestId('custom-conversation-screen').props.style)
+    .paddingBottom;
+}
+
+/** Push one keyboard event through the OS event seam, like a device would. */
+async function emitKeyboard(
+  name: 'keyboardWillShow' | 'keyboardWillHide',
+  endCoordinates: { screenX: number; screenY: number; width: number; height: number },
+) {
+  await act(async () => {
+    DeviceEventEmitter.emit(name, { duration: 0, easing: 'keyboard', endCoordinates });
+    await Promise.resolve();
+  });
+}
 
 function navigationDouble() {
   return {
@@ -57,6 +83,7 @@ describe('CustomConversationScreen', () => {
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    safeArea.__resetSafeAreaInsets();
     db = await openSqlJsDriver();
     await migrateDatabase(db);
     repository = new LocalConversationRepository(async () => db);
@@ -65,6 +92,7 @@ describe('CustomConversationScreen', () => {
   });
 
   afterEach(async () => {
+    safeArea.__resetSafeAreaInsets();
     await db.close();
   });
 
@@ -218,5 +246,39 @@ describe('CustomConversationScreen', () => {
     expect(screen.queryByTestId('custom-add-bar')).toBeNull();
     await fireEvent.press(screen.getByTestId('custom-error-back'));
     expect(navigation.goBack).toHaveBeenCalled();
+  });
+
+  it('lifts the whole builder above the keyboard and restores it on dismissal', async () => {
+    // Edge-to-edge Android does not resize the window for the keyboard, so the
+    // screen must lift its own shell by the overlap between its bottom edge and
+    // the keyboard top, offset by the status-bar inset the app applies above it.
+    safeArea.__setSafeAreaInsets({ top: 24, bottom: 12 });
+    await renderScreen();
+
+    expect(shellPaddingBottom()).toBe(0);
+
+    await fireEvent(screen.getByTestId('custom-conversation-screen'), 'layout', {
+      persist: () => {},
+      nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 700 } },
+    });
+    await emitKeyboard('keyboardWillShow', {
+      screenX: 0,
+      screenY: 500,
+      width: 400,
+      height: 300,
+    });
+
+    await waitFor(() => expect(shellPaddingBottom()).toBe(700 - (500 - 24)));
+    // The bubbles, the add controls and Save stay mounted while lifted.
+    expect(screen.getByTestId('custom-add-bar')).toBeOnTheScreen();
+    expect(screen.getByTestId('custom-save')).toBeOnTheScreen();
+
+    await emitKeyboard('keyboardWillHide', {
+      screenX: 0,
+      screenY: 0,
+      width: 400,
+      height: 0,
+    });
+    await waitFor(() => expect(shellPaddingBottom()).toBe(0));
   });
 });

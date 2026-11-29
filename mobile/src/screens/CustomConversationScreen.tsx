@@ -1,15 +1,7 @@
 /** Manual, zero-AI conversation builder for create and edit flows. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { toErrorMessage } from '../auth/AuthContext';
 import { Icon } from '../components/Icon';
@@ -23,6 +15,7 @@ import {
 import { getLocalDatabase } from '../db/database';
 import { getLearningProfile } from '../db/profileStore';
 import type { LocalMessageRole } from '../db/types';
+import { useChatKeyboardAvoidance } from '../hooks/useChatKeyboardAvoidance';
 import type { CustomConversationScreenProps } from '../navigation/types';
 import type { ThemeColors } from '../theme/colors';
 import { useTheme } from '../theme/ThemeContext';
@@ -56,6 +49,12 @@ export function CustomConversationScreen({ route, navigation }: CustomConversati
   const editing = sessionId !== undefined;
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
+  const insets = useSafeAreaInsets();
+  // Edge-to-edge Android does not resize the window for the keyboard, so the
+  // screen must lift its whole shell itself (the same seam Chat uses).
+  const { paddingBottom: keyboardPadding, handleShellLayout } = useChatKeyboardAvoidance(
+    insets.top,
+  );
   const [title, setTitle] = useState('');
   const [situation, setSituation] = useState('');
   const [turns, setTurns] = useState<EditableTurn[]>([]);
@@ -208,7 +207,10 @@ export function CustomConversationScreen({ route, navigation }: CustomConversati
   );
 
   return (
-    <Screen testID="custom-conversation-screen">
+    <Screen
+      style={{ paddingBottom: keyboardPadding }}
+      onLayout={handleShellLayout}
+      testID="custom-conversation-screen">
       <ScreenTitleBar
         title={editing ? 'Edit conversation' : 'Custom conversation'}
         onBack={() => navigation.goBack()}
@@ -236,175 +238,168 @@ export function CustomConversationScreen({ route, navigation }: CustomConversati
           </Pressable>
         </View>
       ) : (
-        <KeyboardAvoidingView
-          style={styles.flex}
-          behavior={Platform.OS === 'android' ? undefined : 'padding'}>
-          <ScreenScrollView
-            contentContainerStyle={styles.content}
-            keyboardShouldPersistTaps="handled">
-            <View style={styles.field}>
-              <Text style={styles.label}>Situation (optional)</Text>
-              <Text style={styles.fieldHint}>
-                This becomes context if you continue the conversation with AI later.
+        <ScreenScrollView
+          contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled">
+          <View style={styles.field}>
+            <Text style={styles.label}>Situation (optional)</Text>
+            <Text style={styles.fieldHint}>
+              This becomes context if you continue the conversation with AI later.
+            </Text>
+            <TextInput
+              style={[styles.input, styles.situationInput, editing && styles.readOnlyInput]}
+              value={situation}
+              onChangeText={setSituation}
+              editable={!editing && !saving}
+              multiline
+              textAlignVertical="top"
+              placeholder="e.g. Ordering at a café"
+              placeholderTextColor={colors.textMuted}
+              accessibilityLabel="Conversation situation, optional"
+              testID="custom-situation-input"
+            />
+          </View>
+
+          <View style={styles.field}>
+            <Text style={styles.label}>Title (optional)</Text>
+            <TextInput
+              style={[styles.input, editing && styles.readOnlyInput]}
+              value={title}
+              onChangeText={setTitle}
+              editable={!editing && !saving}
+              placeholder="Custom conversation"
+              placeholderTextColor={colors.textMuted}
+              accessibilityLabel="Conversation title, optional"
+              testID="custom-title-input"
+            />
+            {editing ? (
+              <Text style={styles.fieldHint}>Rename this conversation from History.</Text>
+            ) : null}
+          </View>
+
+          <View style={styles.messagesSection}>
+            <View style={styles.messagesHeading}>
+              <Text style={styles.label}>Messages</Text>
+              <Text style={styles.countText}>
+                {turns.length}/{CUSTOM_MAX_MESSAGES}
               </Text>
-              <TextInput
-                style={[styles.input, styles.situationInput, editing && styles.readOnlyInput]}
-                value={situation}
-                onChangeText={setSituation}
-                editable={!editing && !saving}
-                multiline
-                textAlignVertical="top"
-                placeholder="e.g. Ordering at a café"
-                placeholderTextColor={colors.textMuted}
-                accessibilityLabel="Conversation situation, optional"
-                testID="custom-situation-input"
-              />
             </View>
 
-            <View style={styles.field}>
-              <Text style={styles.label}>Title (optional)</Text>
-              <TextInput
-                style={[styles.input, editing && styles.readOnlyInput]}
-                value={title}
-                onChangeText={setTitle}
-                editable={!editing && !saving}
-                placeholder="Custom conversation"
-                placeholderTextColor={colors.textMuted}
-                accessibilityLabel="Conversation title, optional"
-                testID="custom-title-input"
-              />
-              {editing ? (
-                <Text style={styles.fieldHint}>Rename this conversation from History.</Text>
-              ) : null}
-            </View>
-
-            <View style={styles.messagesSection}>
-              <View style={styles.messagesHeading}>
-                <Text style={styles.label}>Messages</Text>
-                <Text style={styles.countText}>
-                  {turns.length}/{CUSTOM_MAX_MESSAGES}
-                </Text>
-              </View>
-
-              {turns.length === 0 ? (
-                <Text style={styles.emptyText} testID="custom-empty">
-                  No messages yet. Add the AI's first line on the left.
-                </Text>
-              ) : (
-                turns.map((turn, index) => {
-                  const assistant = turn.role === 'assistant';
-                  const bubble = (
-                    <View
+            {turns.length === 0 ? (
+              <Text style={styles.emptyText} testID="custom-empty">
+                No messages yet. Add the AI's first line on the left.
+              </Text>
+            ) : (
+              turns.map((turn, index) => {
+                const assistant = turn.role === 'assistant';
+                const bubble = (
+                  <View
+                    style={[styles.bubble, assistant ? styles.assistantBubble : styles.userBubble]}
+                    testID={`custom-message-bubble-${turn.key}`}>
+                    <Text
                       style={[
-                        styles.bubble,
-                        assistant ? styles.assistantBubble : styles.userBubble,
+                        styles.roleLabel,
+                        assistant ? styles.assistantText : styles.userText,
+                      ]}>
+                      {assistant ? 'AI' : 'You'}
+                    </Text>
+                    <TextInput
+                      style={[
+                        styles.messageInput,
+                        assistant ? styles.assistantText : styles.userText,
                       ]}
-                      testID={`custom-message-bubble-${turn.key}`}>
-                      <Text
-                        style={[
-                          styles.roleLabel,
-                          assistant ? styles.assistantText : styles.userText,
-                        ]}>
-                        {assistant ? 'AI' : 'You'}
-                      </Text>
-                      <TextInput
-                        style={[
-                          styles.messageInput,
-                          assistant ? styles.assistantText : styles.userText,
-                        ]}
-                        value={turn.content}
-                        onChangeText={content => updateTurn(turn.key, content)}
-                        editable={!saving}
-                        multiline
-                        autoFocus={focusKey === turn.key}
-                        textAlignVertical="top"
-                        placeholder={assistant ? "Type the AI's message" : 'Type your message'}
-                        placeholderTextColor={assistant ? colors.textMuted : colors.onPrimary}
-                        accessibilityLabel={`${assistant ? 'AI' : 'Your'} message ${index + 1}`}
-                        testID={`custom-message-input-${turn.key}`}
-                      />
-                    </View>
-                  );
-                  const deleteButton = (
-                    <Pressable
-                      style={({ pressed }) => [styles.deleteButton, pressed && styles.pressed]}
-                      onPress={() => deleteTurn(turn.key)}
-                      disabled={saving}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Delete ${assistant ? 'AI' : 'your'} message ${index + 1}`}
-                      testID={`custom-delete-${turn.key}`}>
-                      <Icon name="trash" size={18} color={colors.errorText} />
-                    </Pressable>
-                  );
-                  return (
-                    <View
-                      key={turn.key}
-                      style={[styles.messageRow, assistant ? styles.assistantRow : styles.userRow]}
-                      testID={`custom-message-${turn.key}`}>
-                      {assistant ? (
-                        <>
-                          {bubble}
-                          {deleteButton}
-                        </>
-                      ) : (
-                        <>
-                          {deleteButton}
-                          {bubble}
-                        </>
-                      )}
-                    </View>
-                  );
-                })
-              )}
+                      value={turn.content}
+                      onChangeText={content => updateTurn(turn.key, content)}
+                      editable={!saving}
+                      multiline
+                      autoFocus={focusKey === turn.key}
+                      textAlignVertical="top"
+                      placeholder={assistant ? "Type the AI's message" : 'Type your message'}
+                      placeholderTextColor={assistant ? colors.textMuted : colors.onPrimary}
+                      accessibilityLabel={`${assistant ? 'AI' : 'Your'} message ${index + 1}`}
+                      testID={`custom-message-input-${turn.key}`}
+                    />
+                  </View>
+                );
+                const deleteButton = (
+                  <Pressable
+                    style={({ pressed }) => [styles.deleteButton, pressed && styles.pressed]}
+                    onPress={() => deleteTurn(turn.key)}
+                    disabled={saving}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Delete ${assistant ? 'AI' : 'your'} message ${index + 1}`}
+                    testID={`custom-delete-${turn.key}`}>
+                    <Icon name="trash" size={18} color={colors.errorText} />
+                  </Pressable>
+                );
+                return (
+                  <View
+                    key={turn.key}
+                    style={[styles.messageRow, assistant ? styles.assistantRow : styles.userRow]}
+                    testID={`custom-message-${turn.key}`}>
+                    {assistant ? (
+                      <>
+                        {bubble}
+                        {deleteButton}
+                      </>
+                    ) : (
+                      <>
+                        {deleteButton}
+                        {bubble}
+                      </>
+                    )}
+                  </View>
+                );
+              })
+            )}
 
-              <View style={styles.addBar} testID="custom-add-bar">
-                <Pressable
-                  style={({ pressed }) => [
-                    styles.addButton,
-                    styles.addAssistant,
-                    assistantAddDisabled && styles.disabled,
-                    pressed && !assistantAddDisabled && styles.pressed,
-                  ]}
-                  disabled={assistantAddDisabled}
-                  onPress={() => addTurn('assistant')}
-                  accessibilityRole="button"
-                  accessibilityLabel="Add AI message"
-                  accessibilityState={{ disabled: assistantAddDisabled }}
-                  testID="custom-add-assistant">
-                  <Icon name="plus" size={18} color={colors.textPrimary} />
-                  <Text style={styles.addText}>AI message</Text>
-                </Pressable>
-                <Pressable
-                  style={({ pressed }) => [
-                    styles.addButton,
-                    styles.addUser,
-                    userAddDisabled && styles.disabled,
-                    pressed && !userAddDisabled && styles.pressed,
-                  ]}
-                  disabled={userAddDisabled}
-                  onPress={() => addTurn('user')}
-                  accessibilityRole="button"
-                  accessibilityLabel="Add my message"
-                  accessibilityState={{ disabled: userAddDisabled }}
-                  testID="custom-add-user">
-                  <Icon name="plus" size={18} color={colors.textPrimary} />
-                  <Text style={styles.addText}>My message</Text>
-                </Pressable>
-              </View>
-
-              {validation !== null ? (
-                <Text style={styles.validationText} testID="custom-validation">
-                  {validation}
-                </Text>
-              ) : null}
-              {error !== null ? (
-                <Text role="alert" style={styles.errorText} testID="custom-error">
-                  {error}
-                </Text>
-              ) : null}
+            <View style={styles.addBar} testID="custom-add-bar">
+              <Pressable
+                style={({ pressed }) => [
+                  styles.addButton,
+                  styles.addAssistant,
+                  assistantAddDisabled && styles.disabled,
+                  pressed && !assistantAddDisabled && styles.pressed,
+                ]}
+                disabled={assistantAddDisabled}
+                onPress={() => addTurn('assistant')}
+                accessibilityRole="button"
+                accessibilityLabel="Add AI message"
+                accessibilityState={{ disabled: assistantAddDisabled }}
+                testID="custom-add-assistant">
+                <Icon name="plus" size={18} color={colors.textPrimary} />
+                <Text style={styles.addText}>AI message</Text>
+              </Pressable>
+              <Pressable
+                style={({ pressed }) => [
+                  styles.addButton,
+                  styles.addUser,
+                  userAddDisabled && styles.disabled,
+                  pressed && !userAddDisabled && styles.pressed,
+                ]}
+                disabled={userAddDisabled}
+                onPress={() => addTurn('user')}
+                accessibilityRole="button"
+                accessibilityLabel="Add my message"
+                accessibilityState={{ disabled: userAddDisabled }}
+                testID="custom-add-user">
+                <Icon name="plus" size={18} color={colors.textPrimary} />
+                <Text style={styles.addText}>My message</Text>
+              </Pressable>
             </View>
-          </ScreenScrollView>
-        </KeyboardAvoidingView>
+
+            {validation !== null ? (
+              <Text style={styles.validationText} testID="custom-validation">
+                {validation}
+              </Text>
+            ) : null}
+            {error !== null ? (
+              <Text role="alert" style={styles.errorText} testID="custom-error">
+                {error}
+              </Text>
+            ) : null}
+          </View>
+        </ScreenScrollView>
       )}
     </Screen>
   );
@@ -412,7 +407,6 @@ export function CustomConversationScreen({ route, navigation }: CustomConversati
 
 function createStyles(c: ThemeColors) {
   return StyleSheet.create({
-    flex: { flex: 1 },
     content: { gap: 18 },
     centered: {
       flex: 1,

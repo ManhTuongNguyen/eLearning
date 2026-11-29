@@ -498,12 +498,61 @@ describe('PracticeScreen', () => {
     await waitForOptions();
     await switchToTyping();
 
-    // The scroll view must let handled taps (play, check, next) through
-    // without the keyboard closing, so the answer box keeps its cursor.
-    expect(screen.getByTestId('practice-scroll').props.keyboardShouldPersistTaps).toBe('handled');
+    // Typed mode must never close the keyboard on a tap, so the answer box
+    // keeps its cursor while the learner replays, checks or skips.
+    expect(screen.getByTestId('practice-scroll').props.keyboardShouldPersistTaps).toBe('always');
 
     await fireEvent.press(screen.getByTestId('practice-play'));
     expect(screen.getByTestId('practice-answer-input')).toBeOnTheScreen();
+  });
+
+  it('keeps the keyboard for disabled Check and Next taps while typing', async () => {
+    await renderPractice();
+    await waitForOptions();
+
+    // Choose mode has no software keyboard to protect, so an outside tap still
+    // dismisses it.
+    expect(screen.getByTestId('practice-scroll').props.keyboardShouldPersistTaps).toBe('handled');
+
+    await switchToTyping();
+
+    // Empty answer: Check and Next are greyed out and do not handle the touch.
+    // The scroll view must persist the keyboard anyway, otherwise tapping them
+    // closes the answer box under the learner's hands.
+    const next = within(screen.getByTestId('practice-scroll')).getByTestId('practice-next');
+    expect(screen.getByTestId('practice-check')).toBeDisabled();
+    expect(next).toBeDisabled();
+    expect(screen.getByTestId('practice-scroll').props.keyboardShouldPersistTaps).toBe('always');
+
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('practice-check'));
+      fireEvent.press(next);
+    });
+
+    // The round is untouched and the answer box is still there to keep typing.
+    expect(screen.queryByTestId('practice-reveal')).toBeNull();
+    expect(screen.getByTestId('practice-attempted-count')).toHaveTextContent('0');
+    expect(screen.getByTestId('practice-answer-input')).toBeOnTheScreen();
+  });
+
+  it('keeps the keyboard when tapping Next after a typed answer is checked', async () => {
+    await renderPractice();
+    await waitForOptions();
+    await switchToTyping();
+
+    await fireEvent.changeText(screen.getByTestId('practice-answer-input'), '1997');
+    await fireEvent.press(screen.getByTestId('practice-check'));
+    expect(screen.getByTestId('practice-feedback')).toHaveTextContent('Correct!');
+
+    const next = within(screen.getByTestId('practice-scroll')).getByTestId('practice-next');
+    expect(next).not.toBeDisabled();
+    await act(async () => {
+      fireEvent.press(next);
+    });
+
+    // Advancing must not close the answer box either.
+    expect(screen.getByTestId('practice-answer-input').props.value).toBe('');
+    expect(screen.getByTestId('practice-scroll').props.keyboardShouldPersistTaps).toBe('always');
   });
 
   it('switching answer mode starts a fresh round and keeps the score', async () => {

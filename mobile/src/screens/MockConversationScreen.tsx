@@ -1,16 +1,8 @@
 /** Serverless form for generating and atomically saving a mock dialogue. */
 import Slider from '@react-native-community/slider';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { toErrorMessage } from '../auth/AuthContext';
 import { Screen, ScreenScrollView } from '../components/ScreenLayout';
@@ -28,6 +20,7 @@ import {
   snapMockLength,
 } from '../conversation/mockBrief';
 import { getLocalDatabase } from '../db/database';
+import { useChatKeyboardAvoidance } from '../hooks/useChatKeyboardAvoidance';
 import type { MockConversationScreenProps } from '../navigation/types';
 import {
   createServerlessMockSession,
@@ -44,6 +37,12 @@ type ConfigStatus = 'loading' | 'ready' | 'missing' | 'error';
 export function MockConversationScreen({ navigation }: MockConversationScreenProps) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
+  const insets = useSafeAreaInsets();
+  // Edge-to-edge Android does not resize the window for the keyboard, so the
+  // screen must lift its whole shell itself (the same seam Chat uses).
+  const { paddingBottom: keyboardPadding, handleShellLayout } = useChatKeyboardAvoidance(
+    insets.top,
+  );
   const [situation, setSituation] = useState('');
   const [additionalInformation, setAdditionalInformation] = useState('');
   const [length, setLength] = useState(MOCK_DEFAULT_LENGTH);
@@ -165,185 +164,179 @@ export function MockConversationScreen({ navigation }: MockConversationScreenPro
     progress === 'outline' ? 'Writing an outline…' : 'Writing the conversation…';
 
   return (
-    <Screen testID="mock-conversation-screen">
+    <Screen
+      style={{ paddingBottom: keyboardPadding }}
+      onLayout={handleShellLayout}
+      testID="mock-conversation-screen">
       <ScreenTitleBar
         title="New mock conversation"
         onBack={() => navigation.goBack()}
         backTestID="mock-conversation-back"
       />
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'android' ? undefined : 'padding'}>
-        <ScreenScrollView
-          contentContainerStyle={styles.content}
-          keyboardShouldPersistTaps="handled">
-          <View style={styles.field}>
-            <View style={styles.labelRow}>
-              <Text style={styles.label}>Situation</Text>
-              <Text style={styles.counter}>
-                {situation.length}/{MOCK_MAX_SITUATION_CHARS}
-              </Text>
-            </View>
-            <Text style={styles.guidance}>
-              Required. Describe who you are and what will happen.
-            </Text>
-            <TextInput
-              style={[styles.input, styles.situationInput]}
-              placeholder="I am planning a trip to Japan next month. Help me practise asking for directions and ordering food."
-              placeholderTextColor={colors.textMuted}
-              multiline
-              maxLength={MOCK_MAX_SITUATION_CHARS}
-              value={situation}
-              onChangeText={setSituation}
-              editable={!generating}
-              textAlignVertical="top"
-              accessibilityLabel="Situation, required"
-              testID="mock-situation-input"
-            />
-          </View>
-
-          <View style={styles.field}>
-            <View style={styles.labelRow}>
-              <Text style={styles.label}>Additional information</Text>
-              <Text style={styles.counter}>
-                {additionalInformation.length}/{MOCK_MAX_EXTRA_INFO_CHARS}
-              </Text>
-            </View>
-            <Text style={styles.guidance}>Optional questions or details, one per line.</Text>
-            <TextInput
-              style={[styles.input, styles.extraInput]}
-              placeholder="Questions you want in the conversation, one per line. e.g. How do I ask for the bill politely?"
-              placeholderTextColor={colors.textMuted}
-              multiline
-              maxLength={MOCK_MAX_EXTRA_INFO_CHARS}
-              value={additionalInformation}
-              onChangeText={setAdditionalInformation}
-              editable={!generating}
-              textAlignVertical="top"
-              accessibilityLabel="Additional information, optional"
-              testID="mock-extra-input"
-            />
-          </View>
-
-          <View style={styles.lengthCard}>
-            <Text style={styles.label}>Length</Text>
-            <View style={styles.lengthHeading}>
-              <Text style={styles.lengthValue} testID="mock-length-value">
-                About {length} messages
-              </Text>
-              <Text
-                style={[styles.requestHint, requestCount === 2 && styles.requestHintLong]}
-                testID="mock-request-hint">
-                {requestCount === 1
-                  ? '1 AI request'
-                  : '2 AI requests · An outline first, then the conversation.'}
-              </Text>
-            </View>
-            <Slider
-              value={length}
-              minimumValue={MOCK_MIN_MESSAGES}
-              maximumValue={MOCK_MAX_MESSAGES}
-              step={MOCK_LENGTH_STEP}
-              disabled={generating}
-              minimumTrackTintColor={colors.primary}
-              maximumTrackTintColor={colors.borderStrong}
-              thumbTintColor={colors.primary}
-              onValueChange={value => {
-                setLength(snapMockLength(value));
-              }}
-              accessibilityLabel={`Approximate conversation length, about ${length} messages across both speakers`}
-              accessibilityValue={{
-                min: MOCK_MIN_MESSAGES,
-                max: MOCK_MAX_MESSAGES,
-                now: length,
-                text: `About ${length} messages across both speakers`,
-              }}
-              testID="mock-length-slider"
-            />
-            <View style={styles.rangeRow}>
-              <Text style={styles.rangeText}>{MOCK_MIN_MESSAGES}</Text>
-              <Text style={styles.rangeText}>{MOCK_MAX_MESSAGES}</Text>
-            </View>
-            <Text style={styles.guidance}>
-              This approximate total includes both speakers. The dialogue may be naturally shorter
-              or longer.
+      <ScreenScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <View style={styles.field}>
+          <View style={styles.labelRow}>
+            <Text style={styles.label}>Situation</Text>
+            <Text style={styles.counter}>
+              {situation.length}/{MOCK_MAX_SITUATION_CHARS}
             </Text>
           </View>
+          <Text style={styles.guidance}>Required. Describe who you are and what will happen.</Text>
+          <TextInput
+            style={[styles.input, styles.situationInput]}
+            placeholder="I am planning a trip to Japan next month. Help me practise asking for directions and ordering food."
+            placeholderTextColor={colors.textMuted}
+            multiline
+            maxLength={MOCK_MAX_SITUATION_CHARS}
+            value={situation}
+            onChangeText={setSituation}
+            editable={!generating}
+            textAlignVertical="top"
+            accessibilityLabel="Situation, required"
+            testID="mock-situation-input"
+          />
+        </View>
 
-          {configStatus === 'missing' ? (
-            <View style={styles.notice} testID="mock-provider-notice">
-              <Text style={styles.noticeText}>
-                Configure an AI provider before generating a mock conversation.
-              </Text>
-              <Pressable
-                style={({ pressed }) => [styles.noticeLink, pressed && styles.pressed]}
-                onPress={() => navigation.navigate('AIProviderSettings')}
-                accessibilityRole="button"
-                accessibilityLabel="Open AI provider settings"
-                testID="mock-provider-settings">
-                <Text style={styles.noticeLinkText}>Open AI provider settings</Text>
-              </Pressable>
-            </View>
-          ) : null}
-
-          {configStatus === 'error' && configError ? (
-            <Text role="alert" style={styles.errorText} testID="mock-config-error">
-              {configError}
+        <View style={styles.field}>
+          <View style={styles.labelRow}>
+            <Text style={styles.label}>Additional information</Text>
+            <Text style={styles.counter}>
+              {additionalInformation.length}/{MOCK_MAX_EXTRA_INFO_CHARS}
             </Text>
-          ) : null}
+          </View>
+          <Text style={styles.guidance}>Optional questions or details, one per line.</Text>
+          <TextInput
+            style={[styles.input, styles.extraInput]}
+            placeholder="Questions you want in the conversation, one per line. e.g. How do I ask for the bill politely?"
+            placeholderTextColor={colors.textMuted}
+            multiline
+            maxLength={MOCK_MAX_EXTRA_INFO_CHARS}
+            value={additionalInformation}
+            onChangeText={setAdditionalInformation}
+            editable={!generating}
+            textAlignVertical="top"
+            accessibilityLabel="Additional information, optional"
+            testID="mock-extra-input"
+          />
+        </View>
 
-          {error !== null ? (
-            <View style={styles.errorBanner}>
-              <Text role="alert" style={styles.errorText} testID="mock-error">
-                {error}
-              </Text>
-              <Pressable
-                style={({ pressed }) => [styles.retry, pressed && styles.pressed]}
-                disabled={generating}
-                onPress={() => {
-                  void handleGenerate();
-                }}
-                accessibilityRole="button"
-                accessibilityLabel="Try generating the conversation again"
-                testID="mock-retry">
-                <Text style={styles.retryText}>Try again</Text>
-              </Pressable>
-            </View>
-          ) : null}
-
-          <Pressable
-            style={({ pressed }) => [
-              styles.generate,
-              !canGenerate && styles.disabled,
-              pressed && canGenerate && styles.pressed,
-            ]}
-            disabled={!canGenerate}
-            onPress={() => {
-              void handleGenerate();
+        <View style={styles.lengthCard}>
+          <Text style={styles.label}>Length</Text>
+          <View style={styles.lengthHeading}>
+            <Text style={styles.lengthValue} testID="mock-length-value">
+              About {length} messages
+            </Text>
+            <Text
+              style={[styles.requestHint, requestCount === 2 && styles.requestHintLong]}
+              testID="mock-request-hint">
+              {requestCount === 1
+                ? '1 AI request'
+                : '2 AI requests · An outline first, then the conversation.'}
+            </Text>
+          </View>
+          <Slider
+            value={length}
+            minimumValue={MOCK_MIN_MESSAGES}
+            maximumValue={MOCK_MAX_MESSAGES}
+            step={MOCK_LENGTH_STEP}
+            disabled={generating}
+            minimumTrackTintColor={colors.primary}
+            maximumTrackTintColor={colors.borderStrong}
+            thumbTintColor={colors.primary}
+            onValueChange={value => {
+              setLength(snapMockLength(value));
             }}
-            accessibilityRole="button"
-            accessibilityLabel="Generate mock conversation"
-            accessibilityState={{ disabled: !canGenerate, busy: generating }}
-            testID="mock-generate">
-            {generating ? <ActivityIndicator size="small" color={colors.onPrimary} /> : null}
-            <Text style={styles.generateText}>Generate conversation</Text>
-          </Pressable>
+            accessibilityLabel={`Approximate conversation length, about ${length} messages across both speakers`}
+            accessibilityValue={{
+              min: MOCK_MIN_MESSAGES,
+              max: MOCK_MAX_MESSAGES,
+              now: length,
+              text: `About ${length} messages across both speakers`,
+            }}
+            testID="mock-length-slider"
+          />
+          <View style={styles.rangeRow}>
+            <Text style={styles.rangeText}>{MOCK_MIN_MESSAGES}</Text>
+            <Text style={styles.rangeText}>{MOCK_MAX_MESSAGES}</Text>
+          </View>
+          <Text style={styles.guidance}>
+            This approximate total includes both speakers. The dialogue may be naturally shorter or
+            longer.
+          </Text>
+        </View>
 
-          {generating ? (
-            <View style={styles.progress} testID="mock-progress" accessibilityLiveRegion="polite">
-              <ActivityIndicator size="small" color={colors.primary} />
-              <Text style={styles.progressText}>{progressLabel}</Text>
-            </View>
-          ) : null}
-        </ScreenScrollView>
-      </KeyboardAvoidingView>
+        {configStatus === 'missing' ? (
+          <View style={styles.notice} testID="mock-provider-notice">
+            <Text style={styles.noticeText}>
+              Configure an AI provider before generating a mock conversation.
+            </Text>
+            <Pressable
+              style={({ pressed }) => [styles.noticeLink, pressed && styles.pressed]}
+              onPress={() => navigation.navigate('AIProviderSettings')}
+              accessibilityRole="button"
+              accessibilityLabel="Open AI provider settings"
+              testID="mock-provider-settings">
+              <Text style={styles.noticeLinkText}>Open AI provider settings</Text>
+            </Pressable>
+          </View>
+        ) : null}
+
+        {configStatus === 'error' && configError ? (
+          <Text role="alert" style={styles.errorText} testID="mock-config-error">
+            {configError}
+          </Text>
+        ) : null}
+
+        {error !== null ? (
+          <View style={styles.errorBanner}>
+            <Text role="alert" style={styles.errorText} testID="mock-error">
+              {error}
+            </Text>
+            <Pressable
+              style={({ pressed }) => [styles.retry, pressed && styles.pressed]}
+              disabled={generating}
+              onPress={() => {
+                void handleGenerate();
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Try generating the conversation again"
+              testID="mock-retry">
+              <Text style={styles.retryText}>Try again</Text>
+            </Pressable>
+          </View>
+        ) : null}
+
+        <Pressable
+          style={({ pressed }) => [
+            styles.generate,
+            !canGenerate && styles.disabled,
+            pressed && canGenerate && styles.pressed,
+          ]}
+          disabled={!canGenerate}
+          onPress={() => {
+            void handleGenerate();
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="Generate mock conversation"
+          accessibilityState={{ disabled: !canGenerate, busy: generating }}
+          testID="mock-generate">
+          {generating ? <ActivityIndicator size="small" color={colors.onPrimary} /> : null}
+          <Text style={styles.generateText}>Generate conversation</Text>
+        </Pressable>
+
+        {generating ? (
+          <View style={styles.progress} testID="mock-progress" accessibilityLiveRegion="polite">
+            <ActivityIndicator size="small" color={colors.primary} />
+            <Text style={styles.progressText}>{progressLabel}</Text>
+          </View>
+        ) : null}
+      </ScreenScrollView>
     </Screen>
   );
 }
 
 function createStyles(c: ThemeColors) {
   return StyleSheet.create({
-    flex: { flex: 1 },
     content: { gap: 18 },
     field: { gap: 6 },
     labelRow: {

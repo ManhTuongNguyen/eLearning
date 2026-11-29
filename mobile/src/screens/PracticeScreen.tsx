@@ -898,10 +898,16 @@ export function PracticeScreen({ navigation }: PracticeScreenProps) {
           backTestID="practice-back"
         />
 
+        {/* Typed mode must never dismiss the keyboard on a tap: the greyed-out
+            Check / Next controls do not handle the touch themselves, so
+            "handled" would treat a tap on them as an outside tap and close the
+            answer box. "always" also covers the empty space between controls;
+            choose mode has no software keyboard to protect, so it keeps the
+            tap-to-dismiss behavior. */}
         <ScreenScrollView
           style={styles.scroll}
           contentContainerStyle={styles.scrollContent}
-          keyboardShouldPersistTaps="handled"
+          keyboardShouldPersistTaps={isTyping ? 'always' : 'handled'}
           keyboardDismissMode="none"
           testID="practice-scroll">
           <View style={styles.statsBar}>

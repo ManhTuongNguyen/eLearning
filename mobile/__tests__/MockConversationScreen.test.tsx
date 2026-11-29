@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { DeviceEventEmitter, StyleSheet } from 'react-native';
 
 import {
   MOCK_DEFAULT_LENGTH,
@@ -32,6 +33,32 @@ jest.mock('../src/serverless/settings', () => ({
 const mockedGetDatabase = jest.mocked(getLocalDatabase);
 const mockedCreateProviderClient = jest.mocked(createProviderClient);
 const mockedLoadConfig = jest.mocked(loadServerlessConfig);
+
+/**
+ * Test seam from jest.setup.js: pretend the device reports different bar
+ * geometry (the real insets reach the screen through useSafeAreaInsets).
+ */
+const safeArea = jest.requireMock('react-native-safe-area-context') as {
+  __setSafeAreaInsets: (patch: { top?: number; bottom?: number }) => void;
+  __resetSafeAreaInsets: () => void;
+};
+
+/** Current bottom padding of the keyboard-avoiding screen shell, read fresh. */
+function shellPaddingBottom(): unknown {
+  return StyleSheet.flatten(screen.getByTestId('mock-conversation-screen').props.style)
+    .paddingBottom;
+}
+
+/** Push one keyboard event through the OS event seam, like a device would. */
+async function emitKeyboard(
+  name: 'keyboardWillShow' | 'keyboardWillHide',
+  endCoordinates: { screenX: number; screenY: number; width: number; height: number },
+) {
+  await act(async () => {
+    DeviceEventEmitter.emit(name, { duration: 0, easing: 'keyboard', endCoordinates });
+    await Promise.resolve();
+  });
+}
 
 const CONFIG: LLMClientConfig = {
   apiKey: 'secret-test-key',
@@ -130,6 +157,7 @@ describe('MockConversationScreen', () => {
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    safeArea.__resetSafeAreaInsets();
     db = await openSqlJsDriver();
     await migrateDatabase(db);
     repository = new LocalConversationRepository(async () => db);
@@ -138,6 +166,7 @@ describe('MockConversationScreen', () => {
   });
 
   afterEach(async () => {
+    safeArea.__resetSafeAreaInsets();
     await db.close();
   });
 
@@ -340,5 +369,40 @@ describe('MockConversationScreen', () => {
     });
 
     await waitFor(async () => expect(await repository.listSessions()).toEqual([]));
+  });
+
+  it('lifts the whole form above the keyboard and restores it on dismissal', async () => {
+    // Edge-to-edge Android does not resize the window for the keyboard, so the
+    // screen must lift its own shell by the overlap between its bottom edge and
+    // the keyboard top, offset by the status-bar inset the app applies above it.
+    safeArea.__setSafeAreaInsets({ top: 24, bottom: 12 });
+    await renderScreen();
+    await waitFor(() => expect(mockedLoadConfig).toHaveBeenCalled());
+
+    expect(shellPaddingBottom()).toBe(0);
+
+    await fireEvent(screen.getByTestId('mock-conversation-screen'), 'layout', {
+      persist: () => {},
+      nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 700 } },
+    });
+    await emitKeyboard('keyboardWillShow', {
+      screenX: 0,
+      screenY: 500,
+      width: 400,
+      height: 300,
+    });
+
+    await waitFor(() => expect(shellPaddingBottom()).toBe(700 - (500 - 24)));
+    // The situation field and Generate action stay mounted while lifted.
+    expect(screen.getByTestId('mock-situation-input')).toBeOnTheScreen();
+    expect(screen.getByTestId('mock-generate')).toBeOnTheScreen();
+
+    await emitKeyboard('keyboardWillHide', {
+      screenX: 0,
+      screenY: 0,
+      width: 400,
+      height: 0,
+    });
+    await waitFor(() => expect(shellPaddingBottom()).toBe(0));
   });
 });
