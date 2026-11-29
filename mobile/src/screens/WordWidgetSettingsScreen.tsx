@@ -13,7 +13,15 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ScrollViewInstance } from 'react-native';
-import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  View,
+} from 'react-native';
 import { Icon } from '../components/Icon';
 import {
   SCREEN_GUTTER,
@@ -411,6 +419,9 @@ export function createStyles(c: ThemeColors) {
     pickerRowDivider: {
       borderTopWidth: 1,
       borderTopColor: c.border,
+    },
+    topicList: {
+      maxHeight: 314,
     },
     pickerTexts: {
       flex: 1,
@@ -1073,38 +1084,44 @@ export function WordWidgetSettingsScreen({ navigation, route }: WordWidgetSettin
                 {settings.scope.kind === 'all' ? <Text style={styles.check}>✓</Text> : null}
               </Pressable>
               <View style={styles.pickerRowDivider} />
-              {topics.map(topic => {
-                const checked = topic.isSystem
-                  ? settings.scope.kind === 'collected'
-                  : settings.scope.kind === 'topic' && settings.scope.topicId === topic.id;
-                return (
-                  <Pressable
-                    key={topic.id}
-                    accessibilityRole="radio"
-                    accessibilityLabel={`${topic.title}, ${wordCountLabel(topic.wordCount)}${
-                      topic.isSystem ? ', default' : ''
-                    }`}
-                    accessibilityState={{ checked }}
-                    onPress={() => handlePickTopic(topic)}
-                    style={({ pressed }) => [
-                      styles.pickerRow,
-                      styles.pickerRowDivider,
-                      pressed && styles.radioRowPressed,
-                    ]}
-                    testID={`widget-settings-topic-option-${topic.id}`}>
-                    <View style={styles.pickerTexts}>
-                      <Text style={styles.pickerTitle}>{topic.title}</Text>
-                      <Text style={styles.pickerMeta}>{wordCountLabel(topic.wordCount)}</Text>
-                    </View>
-                    {topic.isSystem ? (
-                      <View style={styles.badge}>
-                        <Text style={styles.badgeText}>Default</Text>
+              <ScrollView
+                nestedScrollEnabled
+                showsVerticalScrollIndicator
+                style={styles.topicList}
+                testID="widget-settings-topic-list">
+                {topics.map(topic => {
+                  const checked = topic.isSystem
+                    ? settings.scope.kind === 'collected'
+                    : settings.scope.kind === 'topic' && settings.scope.topicId === topic.id;
+                  return (
+                    <Pressable
+                      key={topic.id}
+                      accessibilityRole="radio"
+                      accessibilityLabel={`${topic.title}, ${wordCountLabel(topic.wordCount)}${
+                        topic.isSystem ? ', default' : ''
+                      }`}
+                      accessibilityState={{ checked }}
+                      onPress={() => handlePickTopic(topic)}
+                      style={({ pressed }) => [
+                        styles.pickerRow,
+                        styles.pickerRowDivider,
+                        pressed && styles.radioRowPressed,
+                      ]}
+                      testID={`widget-settings-topic-option-${topic.id}`}>
+                      <View style={styles.pickerTexts}>
+                        <Text style={styles.pickerTitle}>{topic.title}</Text>
+                        <Text style={styles.pickerMeta}>{wordCountLabel(topic.wordCount)}</Text>
                       </View>
-                    ) : null}
-                    {checked ? <Text style={styles.check}>✓</Text> : null}
-                  </Pressable>
-                );
-              })}
+                      {topic.isSystem ? (
+                        <View style={styles.badge}>
+                          <Text style={styles.badgeText}>Default</Text>
+                        </View>
+                      ) : null}
+                      {checked ? <Text style={styles.check}>✓</Text> : null}
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
             </View>
           ) : null}
         </View>

@@ -39,9 +39,10 @@ function createStyles(c: ThemeColors) {
       fontSize: 14,
       lineHeight: 20,
       color: c.textMuted,
+      paddingBottom: 10,
     },
     scroll: {
-      paddingTop: 16,
+      paddingTop: 4,
       gap: 18,
     },
     section: {
