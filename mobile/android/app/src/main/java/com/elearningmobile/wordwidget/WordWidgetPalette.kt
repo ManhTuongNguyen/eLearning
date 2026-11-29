@@ -161,9 +161,9 @@ object WordWidgetPalette {
 
 /** Text/icon colours for one widget render. */
 data class WidgetPalette(
-  @ColorInt val primary: Int,
-  @ColorInt val secondary: Int,
-  @ColorInt val muted: Int,
+  @param:ColorInt val primary: Int,
+  @param:ColorInt val secondary: Int,
+  @param:ColorInt val muted: Int,
   /** True when the text is white, so button highlights need a dark scrim. */
   val useLightText: Boolean,
 )

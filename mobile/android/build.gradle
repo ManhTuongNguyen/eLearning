@@ -19,3 +19,15 @@ buildscript {
 }
 
 apply plugin: "com.facebook.react.rootproject"
+
+// Third-party React Native libraries still compile against React Native's
+// deprecated legacy-architecture APIs. Those Kotlin warnings come from
+// node_modules and cannot be fixed from this project, so silence them for
+// dependency modules only. The :app module keeps its own warnings visible.
+subprojects { subproject ->
+    if (subproject.path != ":app") {
+        subproject.tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+            compilerOptions.suppressWarnings.set(true)
+        }
+    }
+}

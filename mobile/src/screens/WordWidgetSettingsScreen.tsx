@@ -1260,9 +1260,11 @@ export function WordWidgetSettingsScreen({ navigation, route }: WordWidgetSettin
         <View style={styles.section}>
           <Text style={styles.sectionLabel}>How much shows</Text>
           <Text style={styles.note} testID="widget-settings-size-note">
-            The widget adapts by height: 2×1 and 2×2 show the word, pronunciation and one
-            definition; taller 2-column cards place the actions beside the word; 3×4 and larger
-            cards add more definitions, an example and the topic.
+            The widget adapts to its size. Up to 2 rows, 2-column cards show the word, pronunciation
+            and actions; 3- and 4-column cards add one definition, and 4-column cards also the part
+            of speech. From 3 rows up, cards show the full card with further definitions and the
+            example, except 2×4, which leaves out the example. Only 4-column cards of 5 rows or more
+            add the Change topic footer.
           </Text>
         </View>
 
